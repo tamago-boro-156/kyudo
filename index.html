@@ -1018,6 +1018,13 @@
                         type="button"><span><b>早送り</b><small>弓構え〜大三を三倍速に。引分けからは通常の速さ</small></span></button>
                 </div>
             </div>
+            <div class="field" id="hassetsuField">
+                <div class="flabel">射法八節案内表示</div>
+                <div class="pseg">
+                    <button id="hassetsuOn" type="button">ON</button>
+                    <button id="hassetsuOff" type="button">OFF</button>
+                </div>
+            </div>
             <details>
                 <summary>遊び方</summary>
                 <ol>
@@ -1187,6 +1194,7 @@
             let prefs = {
                 mato: 'kasumi',
                 guide: false,
+                hassetsu: true,
                 fast: false,
                 mode: 'practice',
                 opp: 2,
@@ -1309,7 +1317,11 @@
                 $('sKai').textContent = stats.kaichu;
             }
             function renderPrefs() {
-                $('hassetsu').hidden = !!C;   // 射法八節の案内は稽古だけ。競射・オンラインでは出さない
+                $('hassetsu').hidden = !!C || !prefs.hassetsu;
+                $('hassetsuOn').setAttribute('aria-pressed', prefs.hassetsu);
+                $('hassetsuOff').setAttribute('aria-pressed', !prefs.hassetsu);
+                $('hassetsuField').hidden = prefs.mode !== 'practice';
+                $('boardCard').hidden = !C || S.phase === 'fp-kai';
                 const k = prefs.mato === 'kasumi';
                 $('pickKasumi').setAttribute('aria-pressed', k); $('pickHoshi').setAttribute('aria-pressed', !k);
                 $('hudKasumi').setAttribute('aria-pressed', k); $('hudHoshi').setAttribute('aria-pressed', !k);
@@ -2178,20 +2190,93 @@
             $('pickHoshi').addEventListener('click', () => setMato('hoshi'));
             $('hudKasumi').addEventListener('click', () => setMato('kasumi'));
             $('hudHoshi').addEventListener('click', () => setMato('hoshi'));
-            $('pickFast').addEventListener('click', () => { prefs.fast = true; save(); renderPrefs(); });
-            $('pickSlow').addEventListener('click', () => { prefs.fast = false; save(); renderPrefs(); });
-            $('speedFast').addEventListener('click', () => { prefs.fast = true; save(); renderPrefs(); });
-            $('speedSlow').addEventListener('click', () => { prefs.fast = false; save(); renderPrefs(); });
-            $('guideOn').addEventListener('click', () => { prefs.guide = true; save(); renderPrefs(); });
-            $('guideOff').addEventListener('click', () => { prefs.guide = false; save(); renderPrefs(); });
-            $('modePractice').addEventListener('click', () => { prefs.mode = 'practice'; save(); renderPrefs(); });
-            $('modeIzume').addEventListener('click', () => { prefs.mode = 'izume'; save(); renderPrefs(); });
-            $('modeEnkin').addEventListener('click', () => { prefs.mode = 'enkin'; save(); renderPrefs(); });
-            $('modeOnline').addEventListener('click', () => { prefs.mode = 'online'; save(); renderPrefs(); });
-            document.querySelectorAll('#oppSeg button').forEach(b => b.addEventListener('click', () => { prefs.opp = +b.dataset.v; save(); renderPrefs(); }));
-            document.querySelectorAll('#lvSeg button').forEach(b => b.addEventListener('click', () => { prefs.level = b.dataset.v; save(); renderPrefs(); }));
-            document.querySelectorAll('#genderSeg button').forEach(b => b.addEventListener('click', () => { prefs.gender = b.dataset.v; S.look = null; save(); renderPrefs(); }));
-            $('startBtn').addEventListener('click', () => { audio(); if (prefs.mode === 'online') { joinOnline(); return; } $('intro').hidden = true; if (prefs.mode === 'practice') startTachi(); else startMatch(); });
+            $('pickFast').addEventListener('click', () => {
+                prefs.fast = true;
+                save();
+                renderPrefs();
+            });
+            $('pickSlow').addEventListener('click', () => {
+                prefs.fast = false;
+                save();
+                renderPrefs();
+            });
+            $('speedFast').addEventListener('click', () => {
+                prefs.fast = true;
+                save();
+                renderPrefs();
+            });
+            $('speedSlow').addEventListener('click', () => {
+                prefs.fast = false;
+                save();
+                renderPrefs();
+            });
+            $('guideOn').addEventListener('click', () => {
+                prefs.guide = true;
+                save();
+                renderPrefs();
+            });
+            $('guideOff').addEventListener('click', () => {
+                prefs.guide = false;
+                save();
+                renderPrefs();
+            });
+            $('hassetsuOn').addEventListener('click', () => {
+                prefs.hassetsu = true;
+                renderPrefs();
+            });
+            $('hassetsuOff').addEventListener('click', () => {
+                prefs.hassetsu = false;
+                renderPrefs();
+            });
+            $('modePractice').addEventListener('click', () => {
+                prefs.mode = 'practice';
+                save();
+                renderPrefs();
+            });
+            $('modeIzume').addEventListener('click', () => {
+                prefs.mode = 'izume';
+                save();
+                renderPrefs();
+            });
+            $('modeEnkin').addEventListener('click', () => {
+                prefs.mode = 'enkin';
+                save();
+                renderPrefs();
+            });
+            $('modeOnline').addEventListener('click', () => {
+                prefs.mode = 'online';
+                save();
+                renderPrefs();
+            });
+            document.querySelectorAll('#oppSeg button').forEach(b => b.addEventListener('click', () => {
+                prefs.opp = +b.dataset.v;
+                save();
+                renderPrefs();
+            }));
+            document.querySelectorAll('#lvSeg button').forEach(b => b.addEventListener('click', () => {
+                prefs.level = b.dataset.v;
+                save();
+                renderPrefs();
+            }));
+            document.querySelectorAll('#genderSeg button').forEach(b => b.addEventListener('click', () => {
+                prefs.gender = b.dataset.v;
+                S.look = null;
+                save();
+                renderPrefs();
+            }));
+            $('startBtn').addEventListener('click', () => {
+                audio();
+                if (prefs.mode === 'online') {
+                    joinOnline();
+                    return;
+                }
+                $('intro').hidden = true;
+                if (prefs.mode === 'practice') {
+                    startTachi();
+                } else {
+                    startMatch();
+                }
+            });
             document.querySelectorAll('.setupBtn').forEach(b => b.addEventListener('click', () => {
                 if (OL.ref) leaveRoom();
                 ['result', 'matchPanel'].forEach(id => $(id).hidden = true); C = null; S.look = null; go('intro'); setStep(-1); $('intro').hidden = false; $('startBtn').focus();
@@ -2400,7 +2485,7 @@
                 const s = TPL.s, ox = TPL.ox, oy = TPL.oy;
                 const look = S.actor || S.look || { hakama: '#1f2230' };
                 drawArcher(ox, oy, s, pose, look.hakama, look.dogi, look.fe, look.kake, look);
-                // 競射・オンラインで自分以外が射ているあいだは「○○さんが行射中…」
+
                 if (C && S.actor && S.actor.ai && (S.phase === 'online-wait' || S.phase === 'ol-live' || S.phase.startsWith('ai-'))) {
                     const base = S.actor.name + ' さんが行射中', dots = '・・・'.slice(0, 1 + Math.floor(S.t * 2) % 3);
                     ctx.font = '700 15px ' + DFONT; ctx.textAlign = 'left';
@@ -2408,6 +2493,7 @@
                     ctx.fillStyle = 'rgba(27,22,18,.82)'; ctx.fillRect(bx - 14, by - 19, tw + 28, 28);
                     ctx.fillStyle = '#f3eee2'; ctx.fillText(base + dots, bx, by);
                 }
+
                 if (C && S.actor && S.phase !== 'match-wait') {
                     const tag = S.actor.pos + '　' + S.actor.name + (S.actor.ai && !S.actor.remote ? '（' + LEVELS[prefs.level].name + '）' : '');
                     ctx.font = '700 15px ' + DFONT; const tw = ctx.measureText(tag).width;
