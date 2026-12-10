@@ -35,6 +35,19 @@
         [hidden] {
             display: none !important
         }
+
+        .shotBar {
+            width: 100%;
+            height: 20px;
+            background-color: #d8d8d8;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .shotBarFill {
+            height: 100%;
+            background-color: #829b7b;
+        }
     </style>
     <title>一射入魂</title>
     <meta name="claude:viewport-fit-sides" content="cover">
@@ -1039,6 +1052,7 @@
                 <p class="sub" id="scaleNote"></p>
             </details>
             <button class="btn" id="startBtn">入場</button>
+            <button class="btn ghost historyBtn" type="button">これまでの成績</button>
         </div>
     </div>
 
@@ -1048,8 +1062,11 @@
             <h2 id="resTitle">三中</h2>
             <div class="result-marks" id="resMarks"></div>
             <p class="sub" id="resSub"></p>
-            <div class="btnrow"><button class="btn" id="nextBtn">次の立ち</button><button class="btn xbtn shareBtn"
-                    type="button">𝕏 で結果をシェア</button><button class="btn ghost setupBtn" type="button">種目を選ぶ</button>
+            <div class="btnrow">
+                <button class="btn" id="nextBtn">次の立ち</button>
+                <button class="btn xbtn shareBtn" type="button">𝕏 で結果をシェア</button>
+                <button class="btn ghost setupBtn" type="button">種目を選ぶ</button>
+                <button class="btn ghost historyBtn" type="button">これまでの成績</button>
             </div>
         </div>
     </div>
@@ -1126,6 +1143,25 @@
                 <button class="btn ghost" id="shareClose" type="button">閉じる</button>
             </div>
         </div>
+    </div>
+
+    <div class="overlay" id="historyPanel" hidden>
+        <div class="panel">
+            <h2>これまでの成績</h2>
+
+            <h3>通算成績</h3>
+            <div id="historyStats"></div>
+
+            <h3>的中率推移</h3>
+            <canvas id="growthChart" width="400" height="200"></canvas>
+
+            <h3>射順別的中率</h3>
+            <div id="historyShotRate"></div>
+
+            <h3>過去の稽古記録</h3>
+
+            <button class="btn ghost" id="historyClose" type="button">閉じる</button></button>
+        </div>>
     </div>
 
     <script>
@@ -1242,6 +1278,65 @@
                     records => records.length === 4 && records.every(record => record.hit)
                 ).length;
             };
+
+            function renderHistory() {
+                const rate = stats.total === 0 ? "0.0" : (stats.hits / stats.total * 100).toFixed(1);
+                $('historyStats').innerHTML = `
+                    <p>通算射数：${stats.total}射</p>
+                    <p>通算的中数：${stats.hits}中</p>
+                    <p>通算的中率：${rate}%</p>
+                    <p>皆中回数：${stats.kaichu}回</p>
+                `
+                const practiceHistory = shotHistory.filter(record => record.mode === "practice");
+                let html = "";
+                for (let i = 1; i <= 4; i++) {
+                    const records = practiceHistory.filter(record => record.shot === i);
+                    const total = records.length;
+                    const hits = records.filter(record => record.hit).length;
+                    const rate = total === 0 ? "0.0" : (hits / total * 100).toFixed(1);
+
+                    html += `
+                        <p>${i}本目：${rate}% (${total}射${hits}中) </p>
+                        <div class="shotBar">
+                            <div class="shotBarFill" style="width: ${rate}%"></div>
+                        </div>
+                    `;
+                }
+
+                $('historyShotRate').innerHTML = html;
+            }
+
+            function getDailyStats() {
+
+            }
+
+            function drawGrowthChart() {
+                const canvas = $('growthChart');
+                const ctx = canvas.getContext("2d");
+                ctx.beginPath();
+                ctx.moveTo(40, 20);
+                ctx.lineTo(40, 160);
+                ctx.lineTo(380, 160);
+                ctx.strokeStyle = "#746c60";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.font = "11px sans-serif";
+                ctx.fillStyle = "#746c60";
+                ctx.textAlign = "right";
+                ctx.textBaseline = "middle";
+
+                for (let i = 0; i <= 100; i += 25) {
+                    const y = 160 - (i / 100) * 140;
+                    ctx.fillText(i + "%", 33, y);
+                    ctx.beginPath();
+                    ctx.moveTo(40, y);
+                    ctx.lineTo(380, y);
+                    ctx.strokeStyle = "#c8c1b5";
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                }
+            }
 
             load();
             restoreStats();
@@ -1907,13 +2002,12 @@
                 clearInterval(OL.beatT);
                 try {
                     OL.ref.off('value', OL.roomCb); OL.connRef.off('value', OL.connCb); OL.ref.child('players/' + OL.uid).onDisconnect().cancel();
-                    // 最後の一人が出るときは部屋ごと消して、まっさらに戻す
                     if (lobbyPlayers().some(p => p.uid !== OL.uid)) OL.ref.child('players/' + OL.uid).remove(); else OL.ref.remove();
                 } catch (e) { }
                 OL.ref = null; OL.gid = null; OL.players = {}; resetGateUI();
                 $('lobbyPanel').hidden = true;
             }
-            // 在室の合図：10秒ごとに時刻を書き込む。40秒途絶えた人は在室に数えない
+
             const olNow = () => Date.now() + (OL.skew || 0);
             const fresh = p => p && olNow() - (p.seen || p.at || 0) < 40000;
             function beat() { if (OL.ref && OL.me) OL.ref.child('players/' + OL.uid).set({ name: OL.me.name, look: OL.me.look, at: OL.joinedAt, seen: olNow() }); }
@@ -1942,7 +2036,6 @@
                 $('lobbyTitle').textContent = '合言葉「' + OL.codeRaw + '」';
                 $('lobbyTable').innerHTML = '<tr><th></th><th>在室（' + ps.length + '人）</th></tr>' + ps.map((p, i) =>
                     '<tr class="' + (p.uid === OL.uid ? 'me' : '') + '"><td class="mk">' + (i === 0 ? '主催' : i < MAX_ROOM ? '' : '見学') + '</td><td>' + p.name + (p.uid === OL.uid ? '（あなた）' : '') + '</td></tr>').join('');
-                // 主催は選べる。ほかの人には主催の選択がそのまま映る（押せない）
                 const mode = host ? (prefs.olMode || 'izume') : (st.mode || 'izume'), mato = host ? prefs.mato : (st.mato || 'kasumi');
                 document.querySelectorAll('#olModeSeg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === mode); b.disabled = !host; });
                 document.querySelectorAll('#olMatoSeg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === mato); b.disabled = !host; });
@@ -2288,6 +2381,19 @@
                 if (C && C.online) { if (isHost()) OL.ref.child('game/back').set(true); showLobby(); } else startMatch();
             });
             $('nextBtn').addEventListener('click', startTachi);
+
+            document.querySelectorAll('.historyBtn').forEach(b => {
+                b.addEventListener('click', () => {
+                    renderHistory();
+                    $('historyPanel').hidden = false;
+                    drawGrowthChart();
+                });
+            });
+
+            $('historyClose').addEventListener('click', () => {
+                $('historyPanel').hidden = true;
+            });
+
             function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
             // ================= update =================
