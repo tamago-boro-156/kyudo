@@ -70,5 +70,39 @@ function renderHistory() {
 }
 
 function getDailyStats() {
+    const daily = new Map();
+    const practiceHistory = shotHistory.filter(
+        record => record.mode === "practice"
+    );
 
+    for (const record of practiceHistory) {
+        const date = new Date(record.timestamp).toLocaleDateString(
+            "sv-SE", { timeZone: "Asia/Tokyo" }
+        );
+        if (!daily.has(date)) {
+            daily.set(date, {
+                total: 0,
+                hits: 0
+            });
+        }
+        const data = daily.get(date);
+        data.total++;
+        if (record.hit) {
+            data.hits++;
+        }
+    }
+
+    const result = [];
+
+    for (const [date, data] of daily) {
+        result.push({
+            date: date,
+            total: data.total,
+            hits: data.hits,
+            rate: data.hits / data.total * 100
+        });
+    }
+
+    result.sort((a, b) => a.date.localeCompare(b.date));
+    return result;
 }

@@ -17,7 +17,13 @@
         $('scaleNote').textContent = '画面の長辺を画角50°として実寸で投影しています。この画面では的の直径は約' + px.toFixed(0) + 'px、28m先の36cmは見かけ0.74°です。';
     }
     let TPL = null;
-    addEventListener('resize', () => { resize(); TPL = null; });
+    addEventListener(
+        'resize',
+        () => {
+            resize();
+            TPL = null;
+        }
+    );
     resize();
 
     // ================= persistence =================
@@ -41,21 +47,20 @@
 
     // ================= state =================
     const S = {
-        phase: 'intro', t: 0, pt: 0,
-        shot: 0, results: [], stuck: [],
+        phase: 'intro',
+        t: 0, pt: 0, shot: 0,
+        results: [], stuck: [],
         hold: false,
-        prog: 0,             // progress within current held phase
-        draw: 0, kaiT: 0,
-        aimX: 0, aimY: 0,    // aim error at the target plane (m), +x right, +y up
+        prog: 0, draw: 0, kaiT: 0, aimX: 0, aimY: 0,
         ph: [0, 0, 0, 0, 0, 0],
-        shotData: null,
-        frozen: null,        // aim at release
+        shotData: null, frozen: null,
         fade: 0,
-        keys: {}, ptr: null,
-        poseFrom: null, poseTo: null, poseDur: 1,
+        keys: {},
+        ptr: null, poseFrom: null, poseTo: null,
+        poseDur: 1,
         tapToSkip: false,
         focusTx: 0, myTx: 0,
-        actor: null          // who is on the 射位 in third-person view
+        actor: null
     };
 
     // ================= HUD =================
@@ -63,9 +68,15 @@
     function setStep(i, sub) {
         const key = i + '|' + (sub || '');
         if (key === stepKey) return; stepKey = key;
-        steps.forEach((s, k) => { s.classList.toggle('on', k === i); s.classList.toggle('done', k < i); });
+        steps.forEach((s, k) => {
+            s.classList.toggle('on', k === i);
+            s.classList.toggle('done', k < i);
+        });
         const card = $('stepcard');
-        if (i < 0) { card.hidden = true; return; }
+        if (i < 0) {
+            card.hidden = true;
+            return;
+        }
         card.hidden = false;
         $('scName').textContent = STEP_INFO[i][0];
         $('scRead').textContent = STEP_INFO[i][1];
@@ -76,8 +87,13 @@
         const m = $('marks'); m.innerHTML = '';
         for (let i = 0; i < 4; i++) {
             const s = document.createElement('span'); s.className = 'm';
-            if (i < S.results.length) { s.textContent = S.results[i] ? '○' : '×'; s.classList.add(S.results[i] ? 'hit' : 'miss'); }
-            else { s.textContent = '・'; if (i === S.shot && S.phase !== 'result') s.classList.add('next'); }
+            if (i < S.results.length) {
+                s.textContent = S.results[i] ? '○' : '×';
+                s.classList.add(S.results[i] ? 'hit' : 'miss');
+            } else {
+                s.textContent = '・';
+                if (i === S.shot && S.phase !== 'result') s.classList.add('next');
+            }
             m.appendChild(s);
         }
     }
@@ -108,7 +124,6 @@
         document.querySelectorAll('#oppSeg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === prefs.opp));
         document.querySelectorAll('#lvSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === prefs.level));
         document.querySelectorAll('#genderSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === prefs.gender));
-        // the mato can only be changed between 立ち
         const lock = !!C || (S.phase !== 'intro' && S.phase !== 'result' && S.results.length > 0);
         $('hudKasumi').disabled = lock; $('hudHoshi').disabled = lock;
     }
@@ -692,7 +707,6 @@
             : '主催の ' + hostName() + ' さんが設定中です';
     }
     const hostName = () => { const ps = lobbyPlayers(); return ps[0] ? ps[0].name : ''; };
-    // 主催が「始め」「次の射へ」を押すと、全員の画面が進む（game/gate = 通ってよい関門の番号）
     function openGate(id) {
         $(id).hidden = false;
         if (!C.online) { $(id === 'orderPanel' ? 'orderBtn' : 'roundBtn').focus(); return; }
@@ -715,7 +729,6 @@
         OL.ref.child('game/gate').transaction(cur => Math.max(cur || 0, C.gate));
         C.gateId = null;
     }
-    // 試合後は、主催が「部屋に戻る」を押すと全員が部屋に戻る
     function matchUI() {
         if (!C || !C.online || $('matchPanel').hidden) return;
         const host = isHost();
@@ -751,7 +764,6 @@
         });
         setupMatch(archers, g.mode === 'enkin' ? 'enkin' : 'izume', g.mato === 'hoshi' ? 'hoshi' : 'kasumi', 'オンライン対戦・合言葉「' + OL.codeRaw + '」', true);
     }
-    // 自分の一射を送る。退出扱いで先に「外れ」が書かれていたら、それに合わせる
     function sendShot(d) {
         const ref = OL.ref.child('shots/g' + OL.gid + '/r' + C.round + '/' + OL.uid), me = C.cur, rd = C.round - 1;
         const mine = d.ground ? { ground: true } : { x: d.x, y: d.y, r: d.r, hit: d.hit };
@@ -760,8 +772,6 @@
             if (v && v.left && me.rec[rd]) me.rec[rd] = { hit: false, r: Infinity, small: me.rec[rd].small };
         }).catch(() => ref.set(mine));
     }
-    // 相手の番：その人の一射が届いたら、横からの視点で再生する
-    // 自分の番：動作が変わるたびと、引分け・会の狙いを部屋に送る（ほかの人の画面がそれに合わせて動く）
     const LIVE_PH = new Set(['tp-prep', 'tp-ready', 'tp-uchi', 'tp-daisan', 'tp-back', 'fp-hiki', 'fp-kai', 'fp-flight']);
     function sendLive(phase) {
         if (!OL.ref || !C.cur || C.cur.ai || !LIVE_PH.has(phase)) return;
@@ -776,7 +786,6 @@
         const sw = sway(S.t);
         OL.ref.child('live/' + OL.uid + '/a').set({ x: +(S.aimX + sw.x).toFixed(4), y: +(S.aimY + sw.y).toFixed(4) });
     }
-    // 相手の番：相手の動作に合わせて横からの射手を動かす。一射が届いたら離れ〜的の寄りへ
     function applyLive(lv) {
         if (S.lv && S.lv.n === lv.n) { S.lv.a = lv.a; return; }
         const was = S.phase;
@@ -791,7 +800,6 @@
         if (!s && lv && lv.g === OL.gid && lv.r === C.round && OL.players[a.uid]) { applyLive(lv); delete OL.goneSince[a.uid]; return; }
         if (!s) {
             if (OL.players[a.uid]) { delete OL.goneSince[a.uid]; return; }
-            // 部屋から消えた。少し待っても戻らなければ「外れ」として書き込む（全員が同じ記録を使う）
             if (!OL.goneSince[a.uid]) { OL.goneSince[a.uid] = Date.now(); setTimeout(onlineTick, GONE_GRACE + 200); return; }
             if (Date.now() - OL.goneSince[a.uid] < GONE_GRACE) return;
             OL.ref.child('shots/g' + OL.gid + '/' + key + '/' + a.uid).transaction(cur => cur || { ground: true, left: true });
@@ -805,7 +813,7 @@
         }
         a.gone = false;
         a.shot = s; S.calloutShown = false;
-        if (S.phase === 'ol-live') {   // 見ていた一射が離れた
+        if (S.phase === 'ol-live') {
             aiLoose(S.lvTsuru); if (!S.lvTsuru) { S.lvTsuru = true; tsurune(); }
             pose = P.zanshin; go('ai-hanare'); S.pt = 0.4; return;
         }
@@ -842,9 +850,7 @@
         g.fillStyle = '#2a1d14'; g.fillRect(0, 0, 1080, 120); g.fillRect(0, 1020, 1080, 60);
         g.fillStyle = '#f3eee2'; g.font = '800 64px "Shippori Mincho", serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText('一射入魂', 50, 62);
         g.font = '700 28px "Zen Kaku Gothic New", sans-serif'; g.fillStyle = '#c9a45c'; g.fillText('― 一射ずつ丁寧に', 340, 66);
-        // the mato, with the arrows as they landed (seen from behind)
         const cx = 370, cy = 570, R = 270, k = R / MR;
-        // the 安土 (sand bank) behind the mato; misses show in the sand, anything farther is cut off
         g.save(); g.beginPath(); g.rect(40, 160, 640, 820); g.clip();
         const sand = g.createLinearGradient(0, 160, 0, 980); sand.addColorStop(0, '#c9b28a'); sand.addColorStop(1, '#dccaa6'); g.fillStyle = sand; g.fillRect(40, 160, 640, 820);
         g.fillStyle = 'rgba(70,50,30,.18)'; g.beginPath(); g.arc(cx + 14, cy + 16, R * 1.05, 0, 7); g.fill();
@@ -1032,7 +1038,7 @@
         b.addEventListener('click', () => {
             renderHistory();
             $('historyPanel').hidden = false;
-            drawGrowthChart($('growthChart'));
+            drawGrowthChart($('growthChart'), getDailyStats());
         });
     });
 
@@ -1328,8 +1334,14 @@
         const topY = -H * 0.2 + offY, botY = H * 1.3;  // the lower limb always reaches below the screen
         const curve = y => { const t = (y - fistY) / (H * 1.2); return -Math.abs(t) * t * bw * 0.0 - t * t * bw * 2.2; };
         ctx.beginPath();
-        for (let y = topY; y <= botY; y += 8) { const w = bw * (y < fistY ? lerp(1, 0.75, clamp((fistY - y) / (H * 0.9), 0, 1)) : 1); ctx.lineTo(Ax + curve(y), y); }
-        for (let y = botY; y >= topY; y -= 8) { const w = bw * (y < fistY ? lerp(1, 0.75, clamp((fistY - y) / (H * 0.9), 0, 1)) : 1); ctx.lineTo(Ax + curve(y) - w, y); }
+        for (let y = topY; y <= botY; y += 8) {
+            const w = bw * (y < fistY ? lerp(1, 0.75, clamp((fistY - y) / (H * 0.9), 0, 1)) : 1);
+            ctx.lineTo(Ax + curve(y), y);
+        }
+        for (let y = botY; y >= topY; y -= 8) {
+            const w = bw * (y < fistY ? lerp(1, 0.75, clamp((fistY - y) / (H * 0.9), 0, 1)) : 1);
+            ctx.lineTo(Ax + curve(y) - w, y);
+        }
         ctx.closePath();
         const lg = ctx.createLinearGradient(Ax - bw, 0, Ax, 0);
         lg.addColorStop(0, '#3b2414'); lg.addColorStop(0.55, '#6a4426'); lg.addColorStop(1, '#4a2e19');
@@ -1338,10 +1350,27 @@
         [-0.45, -0.32, 0.22, 0.36].forEach(k => { const y = fistY + k * H; ctx.fillRect(Ax + curve(y) - bw, y, bw, Math.max(2, F * 0.004)); });
         const cm = F * 0.01 / 0.75;
         const gripTop = fistY - cm * 1;
-        ctx.fillStyle = '#2f5597'; ctx.fillRect(Ax - bw, gripTop, bw, cm * 12);
-        ctx.fillStyle = '#2b2017'; ctx.fillRect(Ax - bw, gripTop - cm * 9, bw, cm * 9);
+        ctx.fillStyle = '#2f5597';
+        ctx.fillRect(
+            Ax - bw,
+            gripTop,
+            bw,
+            cm * 12
+        );
+        ctx.fillStyle = '#2b2017';
+        ctx.fillRect(
+            Ax - bw,
+            gripTop - cm * 9,
+            bw,
+            cm * 9
+        );
         ctx.strokeStyle = 'rgba(214,190,140,.45)'; ctx.lineWidth = Math.max(1, cm * 0.12);
-        for (let yy = gripTop - cm * 9 + cm * 0.3; yy < gripTop; yy += cm * 0.45) { ctx.beginPath(); ctx.moveTo(Ax - bw, yy); ctx.lineTo(Ax, yy + cm * 0.15); ctx.stroke(); }
+        for (let yy = gripTop - cm * 9 + cm * 0.3; yy < gripTop; yy += cm * 0.45) {
+            ctx.beginPath();
+            ctx.moveTo(Ax - bw, yy);
+            ctx.lineTo(Ax, yy + cm * 0.15);
+            ctx.stroke();
+        }
         ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(Ax - bw, gripTop - cm * 9, bw, Math.max(1, cm * 0.25)); ctx.fillRect(Ax - bw, gripTop - Math.max(1, cm * 0.25), bw, Math.max(1, cm * 0.25));
         const fw = F * 0.085, fh = F * 0.095, fx = Ax - bw * 0.5 - fw * 0.55, fy = fistY + F * 0.008;
         const sk = ctx.createLinearGradient(fx, 0, fx + fw, 0);
@@ -1349,10 +1378,27 @@
         ctx.fillStyle = sk;
         ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, fw * 0.28); ctx.fill();
         ctx.strokeStyle = 'rgba(90,55,35,.45)'; ctx.lineWidth = Math.max(1, F * 0.0025);
-        for (let i = 1; i <= 3; i++) { const yy = fy + fh * (0.22 + i * 0.18); ctx.beginPath(); ctx.moveTo(fx + fw * 0.08, yy); ctx.quadraticCurveTo(fx + fw * 0.3, yy + fh * 0.05, fx + fw * 0.55, yy); ctx.stroke(); }
-        // thumb along the top, toward the target side
+        for (let i = 1; i <= 3; i++) {
+            const yy = fy + fh * (0.22 + i * 0.18);
+            ctx.beginPath();
+            ctx.moveTo(fx + fw * 0.08, yy);
+            ctx.quadraticCurveTo(
+                fx + fw * 0.3,
+                yy + fh * 0.05,
+                fx + fw * 0.55, yy
+            );
+            ctx.stroke();
+        }
         ctx.fillStyle = '#c99e78';
-        ctx.beginPath(); ctx.ellipse(Ax + bw * 0.2, fy + fh * 0.1, fw * 0.32, fh * 0.11, -0.12, 0, 7); ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(
+            Ax + bw * 0.2,
+            fy + fh * 0.1,
+            fw * 0.32,
+            fh * 0.11,
+            -0.12, 0, 7
+        );
+        ctx.fill();
         ctx.strokeStyle = 'rgba(90,55,35,.4)'; ctx.stroke();
         const thumbTop = fy + fh * 0.1 - fh * 0.11;
         if (drawAmt > 0) {

@@ -1,5 +1,10 @@
-function drawGrowthChart(canvas) {
+function drawGrowthChart(canvas, dailyStats) {
     const ctx = canvas.getContext("2d");
+    ctx.clearRect(
+        0, 0,
+        canvas.width,
+        canvas.height
+    );
     ctx.beginPath();
     ctx.moveTo(40, 20);
     ctx.lineTo(40, 160);
@@ -23,4 +28,59 @@ function drawGrowthChart(canvas) {
         ctx.lineWidth = 1;
         ctx.stroke();
     }
+
+    if (dailyStats.length === 0) {
+        ctx.font = "14px sans-serif";
+        ctx.fillSrtyle = "#746c60";
+        ctx.textAlign = "center";
+        ctx.fillText("稽古記録がありません", 210, 90);
+        return;
+    }
+
+    const points = [];
+    for (let i = 0; i < dailyStats.length; i++) {
+        const x = dailyStats.length === 1 ? 210 : 40 + i / (dailyStats.length - 1) * 340;
+        const y = 160 - (dailyStats[i].rate / 100) * 140;
+        points.push({
+            x: x,
+            y: y
+        })
+    }
+
+    const interval = Math.ceil(points.length / 7);
+    for (let i = 0; i < points.length; i++) {
+        if (i % interval !== 0) {
+            continue;
+        }
+        const date = dailyStats[i].date.slice(5).replace("-", "/");
+        ctx.fillText(date, points[i].x, 180);
+    }
+
+    ctx.beginPath();
+    ctx.strokeStyle = "#829b7b";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < points.length; i++) {
+        if (i === 0) {
+            ctx.moveTo(points[i].x, points[i].y);
+        } else {
+            ctx.lineTo(points[i].x, points[i].y);
+        }
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = "#829b7b";
+    for (const point of points) {
+        ctx.beginPath();
+        ctx.arc(
+            point.x,
+            point.y,
+            4, 0,
+            Math.PI * 2
+        )
+        ctx.fill();
+    }
+
+    ctx.font = "11px sans-serif";
+    ctx.fillStyle = "#746c60";
+    ctx.textAlign = "center";
 }
