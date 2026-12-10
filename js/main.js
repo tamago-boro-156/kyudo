@@ -1,44 +1,13 @@
 (() => {
     // ================= constants (metres) =================
-    const DIST = 28;
-    const MATO_R = 0.18;
-    const MATO_Y = 0.27;
-    const EYE = 1.55;
-    const FOV = 50 * Math.PI / 180;
-    const KASUMI = [
-        { r: 0.036, c: 'w', name: '中白' },
-        { r: 0.072, c: 'b', name: '一の黒' },
-        { r: 0.102, c: 'w', name: '二の白' },
-        { r: 0.117, c: 'b', name: '二の黒' },
-        { r: 0.147, c: 'w', name: '三の白' },
-        { r: 0.180, c: 'b', name: '三の黒' }
-    ];
-    const HOSHI = [{ r: 0.06, c: 'b', name: '星' }, { r: 0.18, c: 'w', name: '白' }];
-    const WHITE = '#f4f1ea', BLACK = '#161412';
-    const KANJI_NUM = ['零', '一', '二', '三', '四'];
-    const YA = ['甲矢', '乙矢', '甲矢', '乙矢'];
-
     const cv = document.getElementById('game');
-    let ctx = cv.getContext('2d');   // 見込みの小窓を描くときだけ一時的に差し替える
+    let ctx = cv.getContext('2d');
     const $ = id => document.getElementById(id);
     const steps = [...document.querySelectorAll('#hassetsu .step')];
-    // 全日本弓道連盟『弓道教本 第一巻 射法篇』の射法八節の要旨を、ゲーム用に短く言い換えたもの
-    const STEP_INFO = [
-        ['足踏み', 'あしぶみ', '射位で的の中心と両足の先が一直線になるよう、矢束を目安に外八文字（約六十度）に踏み開く。射全体の土台となる。'],
-        ['胴造り', 'どうづくり', '足踏みを基礎に、上体を両脚の上に正しく据える。背筋と項を伸ばし、重心を腰の中央に置いて呼吸を整える。弓は本弭を左膝頭に置く。'],
-        ['弓構え', 'ゆがまえ', '取懸け・手の内・物見の三つを整える。両腕は大木を抱くように丸く構え、肩の力を抜く。'],
-        ['打起し', 'うちおこし', '弓構えの形を保ったまま、両拳を同じ高さで静かに打ち起こす。高さは額よりやや上、約四十五度。気持ちは丹田に置き、胸や肩に力を入れない。'],
-        ['引分け', 'ひきわけ', '打起した弓を左右均等に引き分ける。正面打起しでは途中で大三をとる（押大目引三分一）。弓手と馬手の高さをそろえ、矢は水平のまま会に至る。'],
-        ['会', 'かい', '引分けが完成した状態。形は静止していても内では伸合いを続け、離れの機が熟すのを待つ。'],
-        ['離れ', 'はなれ', '会で気力が充実しきったとき、矢が自然に離れる。自分から放そうとするものではない。'],
-        ['残心（残身）', 'ざんしん', '離れの後の姿勢を崩さずに保ち、矢所を見定める。胴造りが崩れず大の字の形であることが望ましい。そのあと弓倒し。']
-    ];
-    const FONT = '"Zen Kaku Gothic New", "Hiragino Sans", system-ui, sans-serif';
-    const DFONT = '"Shippori Mincho", "Hiragino Mincho ProN", serif';
 
     let W = 0, H = 0, DPR = 1, F = 1, ZOOM = 1;
-    let MR = MATO_R, MTYPE = 'kasumi';   // the mato currently hung (八寸的 in later 射詰 rounds)
-    let C = null;                         // competition state, null in 稽古
+    let MR = MATO_R, MTYPE = 'kasumi';
+    let C = null;
     function resize() {
         DPR = Math.min(window.devicePixelRatio || 1, 2);
         W = cv.clientWidth; H = cv.clientHeight;
@@ -52,12 +21,6 @@
     resize();
 
     // ================= persistence =================
-    let stats = {
-        total: 0,
-        hits: 0,
-        kaichu: 0
-    };
-    let shotHistory = [];
     let playId = null;
     let prefs = {
         mato: 'kasumi',
@@ -69,107 +32,10 @@
         level: 'normal',
         gender: 'm'
     };
-    // 開き直すたびに成績も設定もまっさらから。以前の版が残した保存データも消しておく
     try {
         localStorage.removeItem('kyudo-stats');
         localStorage.removeItem('kyudo-prefs');
     } catch (e) { }
-    const save = () => {
-        try {
-            const data = JSON.stringify(shotHistory);
-            localStorage.setItem("kyudo_shotHistory", data);
-        } catch (error) {
-            console.error("成績の保存に失敗しました", error);
-        }
-    };
-
-    const load = () => {
-        try {
-            const data = localStorage.getItem("kyudo_shotHistory");
-            if (data !== null) {
-                shotHistory = JSON.parse(data);
-            }
-        } catch (error) {
-            console.error("成績の読み込みに失敗しました", error);
-            shotHistory = [];
-        }
-    };
-
-    const restoreStats = () => {
-        stats.total = shotHistory.length;
-        stats.hits = shotHistory.filter(record => record.hit).length;
-        const plays = new Map();
-        for (const record of shotHistory) {
-            if (record.mode !== "practice") continue;
-            if (!plays.has(record.playId)) {
-                plays.set(record.playId, []);
-            }
-            plays.get(record.playId).push(record);
-        }
-        stats.kaichu = [...plays.values()].filter(
-            records => records.length === 4 && records.every(record => record.hit)
-        ).length;
-    };
-
-    function renderHistory() {
-        const rate = stats.total === 0 ? "0.0" : (stats.hits / stats.total * 100).toFixed(1);
-        $('historyStats').innerHTML = `
-            <p>通算射数：${stats.total}射</p>
-            <p>通算的中数：${stats.hits}中</p>
-            <p>通算的中率：${rate}%</p>
-            <p>皆中回数：${stats.kaichu}回</p>
-        `
-        const practiceHistory = shotHistory.filter(record => record.mode === "practice");
-        let html = "";
-        for (let i = 1; i <= 4; i++) {
-            const records = practiceHistory.filter(record => record.shot === i);
-            const total = records.length;
-            const hits = records.filter(record => record.hit).length;
-            const rate = total === 0 ? "0.0" : (hits / total * 100).toFixed(1);
-
-            html += `
-                <p>${i}本目：${rate}% (${total}射${hits}中) </p>
-                <div class="shotBar">
-                    <div class="shotBarFill" style="width: ${rate}%"></div>
-                </div>
-            `;
-        }
-
-        $('historyShotRate').innerHTML = html;
-    }
-
-    function getDailyStats() {
-
-    }
-
-    function drawGrowthChart() {
-        const canvas = $('growthChart');
-        const ctx = canvas.getContext("2d");
-        ctx.beginPath();
-        ctx.moveTo(40, 20);
-        ctx.lineTo(40, 160);
-        ctx.lineTo(380, 160);
-        ctx.strokeStyle = "#746c60";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.font = "11px sans-serif";
-        ctx.fillStyle = "#746c60";
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-
-        for (let i = 0; i <= 100; i += 25) {
-            const y = 160 - (i / 100) * 140;
-            ctx.fillText(i + "%", 33, y);
-            ctx.beginPath();
-            ctx.moveTo(40, y);
-            ctx.lineTo(380, y);
-            ctx.strokeStyle = "#c8c1b5";
-            ctx.lineWidth = 1;
-            ctx.stroke();
-        }
-    }
-
     load();
     restoreStats();
 
@@ -191,29 +57,6 @@
         focusTx: 0, myTx: 0,
         actor: null          // who is on the 射位 in third-person view
     };
-
-    // ================= audio =================
-    let ac = null;
-    function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } if (ac && ac.state === 'suspended') ac.resume(); return ac; }
-    function noiseBuf(d) { const b = ac.createBuffer(1, Math.floor(ac.sampleRate * d), ac.sampleRate); const c = b.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; return b; }
-    function tsurune() {
-        if (!audio()) return; const t = ac.currentTime;
-        const o = ac.createOscillator(), g = ac.createGain();
-        o.type = 'triangle'; o.frequency.setValueAtTime(330, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.35);
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-        o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.55);
-        const n = ac.createBufferSource(), f = ac.createBiquadFilter(), ng = ac.createGain();
-        n.buffer = noiseBuf(0.12); f.type = 'highpass'; f.frequency.value = 2500;
-        ng.gain.setValueAtTime(0.25, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
-        n.connect(f).connect(ng).connect(ac.destination); n.start(t);
-    }
-    function impact(hit) {
-        if (!audio()) return; const t = ac.currentTime;
-        const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-        n.buffer = noiseBuf(0.25); f.type = 'bandpass'; f.frequency.value = hit ? 1400 : 350; f.Q.value = hit ? 1.2 : 0.7;
-        g.gain.setValueAtTime(hit ? 0.9 : 0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (hit ? 0.09 : 0.2));
-        n.connect(f).connect(g).connect(ac.destination); n.start(t);
-    }
 
     // ================= HUD =================
     let stepKey = '';
@@ -277,53 +120,25 @@
     }
     function hideCallout() { clearTimeout(calloutTimer); $('callout').classList.remove('show'); }
 
-    // ================= third-person poses (front view, metres, x+ = toward target) =================
-    const FA = { fL: 0.42, fR: -0.42 }, FT = { fL: 0.10, fR: -0.10 };
-    const P = {
-        shitsu: { L: [0.30, 0.97], Le: [0.28, 1.20], R: [-0.30, 0.97], Re: [-0.28, 1.20], ang: 0.30, nock: 0, flip: 0, head: 0, ...FT },
-        look: { L: [0.30, 0.97], Le: [0.28, 1.20], R: [-0.30, 0.97], Re: [-0.28, 1.20], ang: 0.30, nock: 0, flip: 0, head: 1, ...FT },
-        ashi1: { L: [0.30, 0.97], Le: [0.28, 1.20], R: [-0.30, 0.97], Re: [-0.28, 1.20], ang: 0.30, nock: 0, flip: 0, head: 1, fL: 0.42, fR: -0.10 },
-        ashi2: { L: [0.30, 0.97], Le: [0.28, 1.20], R: [-0.30, 0.97], Re: [-0.28, 1.20], ang: 0.30, nock: 0, flip: 0, head: 1, ...FA },
-        dozu: { L: [0.29, 0.95], Le: [0.28, 1.19], R: [-0.29, 0.97], Re: [-0.28, 1.20], ang: 0.10, nock: 0, flip: 0, head: 0, ...FA },
-        torikake: { L: [0.28, 1.00], Le: [0.36, 1.19], R: [0.11, 1.00], Re: [-0.26, 1.16], ang: 0.0, nock: 1, flip: 0, head: 0, ...FA },
-        tenouchi: { L: [0.25, 1.12], Le: [0.42, 1.26], R: [0.09, 1.12], Re: [-0.30, 1.22], ang: 0.0, nock: 1, flip: 0, head: 0, ...FA },
-        kamae: { L: [0.25, 1.12], Le: [0.42, 1.26], R: [0.09, 1.12], Re: [-0.30, 1.22], ang: 0.0, nock: 1, flip: 0, head: 1, ...FA },
-        uchi: { L: [0.12, 1.95], Le: [0.34, 1.72], R: [-0.04, 1.95], Re: [-0.32, 1.72], ang: 0.0, nock: 1, flip: 0, head: 1, ...FA },
-        daisan: { L: [0.66, 1.92], Le: [0.46, 1.73], R: [0.02, 1.92], Re: [-0.31, 1.80], ang: 0.0, nock: 1, flip: 0, head: 1, ...FA },
-        kai: { L: [0.84, 1.52], Le: [0.53, 1.50], R: [-0.22, 1.53], Re: [-0.54, 1.41], ang: 0.0, nock: 1, flip: 0, head: 1, ...FA },
-        zanshin: { L: [0.86, 1.48], Le: [0.53, 1.46], R: [-0.80, 1.46], Re: [-0.49, 1.45], ang: 0.0, nock: 0, flip: 1, head: 1, ...FA },
-        taoshi: { L: [0.30, 0.97], Le: [0.28, 1.20], R: [-0.30, 0.97], Re: [-0.28, 1.20], ang: 0.30, nock: 0, flip: 0, head: 0, ...FA }
-    };
-    // 一本目は足踏みから。二本目以降は足を踏んだまま胴造りから。
-    const PREP_REST = [
-        { st: 1, sub: '顔を正面に戻し、腰を据えて本弭を左膝頭へ', d: 1.6, a: 'ashi2', b: 'dozu' },
-        { st: 2, sub: '取懸け', d: 1.3, a: 'dozu', b: 'torikake' },
-        { st: 2, sub: '手の内', d: 1.2, a: 'torikake', b: 'tenouchi' },
-        { st: 2, sub: '物見', d: 1.2, a: 'tenouchi', b: 'kamae' }
-    ];
-    const SEQ_FIRST = [
-        { st: 0, sub: '物見をして的を見定める', d: 1.0, a: 'shitsu', b: 'look' },
-        { st: 0, sub: '左足を踏み開く', d: 1.2, a: 'look', b: 'ashi1' },
-        { st: 0, sub: '右足を踏み開く', d: 1.2, a: 'ashi1', b: 'ashi2' },
-        ...PREP_REST
-    ];
-    const SEQ_NEXT = [{ st: 1, sub: '息を整える', d: 0.6, a: 'taoshi', b: 'taoshi' }, { ...PREP_REST[0], a: 'taoshi', sub: '腰を据えて本弭を左膝頭へ' }, ...PREP_REST.slice(1)];
-    let pose = P.shitsu;
-    const lerp = (a, b, t) => a + (b - a) * t;
-    const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    function mix(a, b, t) {
-        const o = {};
-        for (const k in a) o[k] = Array.isArray(a[k]) ? [lerp(a[k][0], b[k][0], t), lerp(a[k][1], b[k][1], t)] : (k === 'nock' || k === 'flip') ? (t < 0.5 ? a[k] : b[k]) : lerp(a[k], b[k], t);
-        return o;
-    }
-
     // ================= flow =================
-    function go(phase) { S.phase = phase; S.pt = 0; S.prog = 0; renderPrefs(); if (C && C.online) sendLive(phase); }
+    function go(phase) {
+        S.phase = phase; S.pt = 0; S.prog = 0;
+        renderPrefs();
+        if (C && C.online) sendLive(phase);
+    }
     function startTachi() {
         C = null; MR = MATO_R; MTYPE = prefs.mato; S.myTx = 0; S.actor = null;
-        if (!S.look) S.look = { hakama: '#1f2230', dogi: randDogi(), fe: randFeather(), kake: randKake(), gender: prefs.gender, muneate: randMuneate() };
+        if (!S.look) S.look = {
+            hakama: '#1f2230',
+            dogi: randDogi(),
+            fe: randFeather(),
+            kake: randKake(),
+            gender: prefs.gender,
+            muneate: randMuneate()
+        };
         TPL = null;
-        $('boardCard').hidden = true; $('marksCard').hidden = false;
+        $('boardCard').hidden = true;
+        $('marksCard').hidden = false;
         S.shot = 0; S.results = []; S.stuck = [];
         playId = crypto.randomUUID();
         $('result').hidden = true; renderMarks(); prepShot(true);
@@ -492,12 +307,13 @@
     const AI_HAKAMA = ['#2a2a2c', '#232838', '#1c1b1d', '#2b2f3a'];
     const DOGI = ['#f7f4ec', '#283350', '#1f1d1c']; // 白・紺・黒
     function randDogi() { return DOGI[Math.floor(Math.random() * DOGI.length)]; }
-    // 矢羽: [筈側(上), 板付側(下)]
+    /*
     const FW = '#eee8da', FB = '#1d1b1a', FC = '#8a5a35';
     const FEATHERS = [{ name: '全白', c: [FW, FW] }, { name: '全黒', c: [FB, FB] }, { name: '上白下黒', c: [FW, FB] }, { name: '上黒下白', c: [FB, FW] }, { name: '全茶', c: [FC, FC] }];
     const KAKE = ['#c9a052', '#1f1c1a', '#efeadf']; // 弽: 黄（鹿革の地色）・黒・白
+    */
     function randKake() { return KAKE[Math.floor(Math.random() * KAKE.length)]; }
-    const MUNEATE = ['#1c1a19', '#f2eee6']; // 胸当て: 黒・白
+    //const MUNEATE = ['#1c1a19', '#f2eee6']; // 胸当て: 黒・白
     function randMuneate() { return MUNEATE[Math.floor(Math.random() * MUNEATE.length)]; }
     function randFeather() { return FEATHERS[Math.floor(Math.random() * FEATHERS.length)]; }
     const IZUME_MAX = 8;          // 射詰でここまで決まらなければ遠近競射
@@ -762,8 +578,6 @@
 
 
     // ================= online (Firebase Realtime Database) =================
-    // 合言葉 = rooms/{合言葉}。players に在室者、game に対戦の設定（射順・射手）、shots/{game}/r{射}/{uid} に一本ごとの結果。
-    // 各端末は同じ shots から同じ手順で勝敗を計算する（主催の端末が審判をするのではない）。
     const FB_CONFIG = {
         apiKey: 'AIzaSyA4dOE_YmHrE2N8l4IZSbu4CTpx8Pbokf0',
         authDomain: 'kyudo-online.firebaseapp.com',
@@ -1218,7 +1032,7 @@
         b.addEventListener('click', () => {
             renderHistory();
             $('historyPanel').hidden = false;
-            drawGrowthChart();
+            drawGrowthChart($('growthChart'));
         });
     });
 
@@ -1226,7 +1040,7 @@
         $('historyPanel').hidden = true;
     });
 
-    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    //function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
     // ================= update =================
     const FAST = new Set(['tp-prep', 'tp-uchi', 'tp-daisan', 'tp-back', 'ai-prep', 'ai-uchi', 'ai-daisan']); // 引分けからは通常の速さ
@@ -1341,17 +1155,14 @@
     }
 
     // ================= drawing helpers =================
-    function poly(pts, fill) { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); }
-    function drawMatoFace(x, y, rpx, type) {
-        // wooden 的枠 edge, then paper
-        ctx.fillStyle = '#8a6a45'; ctx.beginPath(); ctx.arc(x, y, rpx * 1.03, 0, 7); ctx.fill();
-        const rings = type === 'kasumi' ? KASUMI : HOSHI;
-        for (let i = rings.length - 1; i >= 0; i--) {
-            ctx.fillStyle = rings[i].c === 'w' ? WHITE : BLACK;
-            ctx.beginPath(); ctx.arc(x, y, rpx * rings[i].r / MATO_R, 0, 7); ctx.fill();
-        }
+    function poly(pts, fill) {
+        drawPolygon(ctx, pts, fill);
     }
-    // thumbnails in the intro
+
+    function drawMatoFace(x, y, rpx, type) {
+        renderMatoFace(ctx, x, y, rpx, type);
+    }
+
     document.querySelectorAll('canvas[data-mato]').forEach(c => {
         const g = c.getContext('2d'); const save = ctx;
         const t = c.dataset.mato;
@@ -1422,7 +1233,7 @@
         }
         const s = TPL.s, ox = TPL.ox, oy = TPL.oy;
         const look = S.actor || S.look || { hakama: '#1f2230' };
-        drawArcher(ox, oy, s, pose, look.hakama, look.dogi, look.fe, look.kake, look);
+        drawArcher(ctx, ox, oy, s, pose, look.hakama, look.dogi, look.fe, look.kake, look);
 
         if (C && S.actor && S.actor.ai && (S.phase === 'online-wait' || S.phase === 'ol-live' || S.phase.startsWith('ai-'))) {
             const base = S.actor.name + ' さんが行射中', dots = '・・・'.slice(0, 1 + Math.floor(S.t * 2) % 3);
@@ -1451,176 +1262,6 @@
         }
     }
 
-    function drawArcher(ox, oy, s, p, hakama, dogi, fe, kake, lk) {
-        const female = lk && lk.gender === 'f';
-        dogi = dogi || '#f7f4ec';
-        const darkGi = dogi !== '#f7f4ec';
-        const X = v => ox + v[0] * s, Y = v => oy - v[1] * s;
-        const pt = v => [X(v), Y(v)];
-        const Ls = [0.19, 1.42], Rs = [-0.19, 1.42];
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        // shadow
-        ctx.fillStyle = 'rgba(60,40,20,.18)'; ctx.beginPath(); ctx.ellipse(ox, oy, s * 0.6, s * 0.06, 0, 0, 7); ctx.fill();
-        // tabi
-        ctx.fillStyle = '#f5f2ea';
-        ctx.beginPath(); ctx.ellipse(X([p.fR, 0]) - s * 0.02, oy - s * 0.02, s * 0.09, s * 0.035, 0, 0, 7); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(X([p.fL, 0]) + s * 0.02, oy - s * 0.02, s * 0.09, s * 0.035, 0, 0, 7); ctx.fill();
-        // hakama: one wide skirt-like garment; the hem widens as the feet step apart
-        const hemL = Math.max(p.fL, 0.12) + 0.13, hemR = Math.min(p.fR, -0.12) - 0.13;
-        ctx.fillStyle = hakama;
-        ctx.beginPath();
-        ctx.moveTo(X([-0.20, 0]), Y([0, 1.02])); ctx.lineTo(X([0.20, 0]), Y([0, 1.02]));
-        ctx.quadraticCurveTo(X([hemL * 0.8, 0]), Y([0, 0.5]), X([hemL, 0]), Y([0, 0.05]));
-        ctx.quadraticCurveTo(X([0, 0]), Y([0, 0.02]), X([hemR, 0]), Y([0, 0.05]));
-        ctx.quadraticCurveTo(X([hemR * 0.8, 0]), Y([0, 0.5]), X([-0.20, 0]), Y([0, 1.02]));
-        ctx.fill();
-        // pleats (襞)
-        ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = Math.max(1, s * 0.006);
-        [-0.6, -0.3, 0, 0.3, 0.6].forEach(f => { ctx.beginPath(); ctx.moveTo(X([f * 0.18, 0]), Y([0, 1.0])); ctx.lineTo(X([f * (f < 0 ? -hemR : hemL) * 0.85, 0]), Y([0, 0.07])); ctx.stroke(); });
-        // torso (弓道衣)
-        poly([pt([-0.21, 1.45]), pt([0.21, 1.45]), pt([0.19, 1.0]), pt([-0.19, 1.0])], dogi);
-        ctx.strokeStyle = darkGi ? 'rgba(243,238,226,.45)' : '#cfc7b6'; ctx.lineWidth = Math.max(1, s * 0.008);
-        ctx.beginPath(); ctx.moveTo(X([-0.07, 1.46]), Y([0, 1.46])); ctx.lineTo(X([0.04, 1.18]), Y([0, 1.18])); ctx.lineTo(X([0.08, 1.46]), Y([0, 1.46])); ctx.stroke();
-        // obi line
-        ctx.fillStyle = hakama; ctx.fillRect(X([-0.2, 0]), Y([0, 1.06]), s * 0.4, s * 0.05);
-        // 胸当て (八角胸当て): an octagonal plate over the whole chest, about 36 cm wide and 23 cm tall.
-        // Strings from the upper corners go over the shoulders and those from the lower corners round the sides; they cross on the back.
-        if (female) {
-            const mc = lk.muneate || MUNEATE[0], light = mc !== MUNEATE[0];
-            const w = 0.17, top = 1.40, bot = 1.17, ch = 0.055;   // half-width, top, bottom, corner chamfer (m)
-            const oct = [[-w + ch, top], [w - ch, top], [w, top - ch], [w, bot + ch], [w - ch, bot], [-w + ch, bot], [-w, bot + ch], [-w, top - ch]];
-            ctx.strokeStyle = light ? '#e9e4d8' : '#2a2725'; ctx.lineWidth = Math.max(1.2, s * 0.008);
-            [[-w + ch, top, -0.17, 1.45], [w - ch, top, 0.17, 1.45], [-w, bot + 0.02, -0.21, bot + 0.02], [w, bot + 0.02, 0.21, bot + 0.02]].forEach(q => {
-                ctx.beginPath(); ctx.moveTo(X([q[0], 0]), Y([0, q[1]])); ctx.lineTo(X([q[2], 0]), Y([0, q[3]])); ctx.stroke();
-            });
-            poly(oct.map(q => pt(q)), mc);
-            ctx.strokeStyle = light ? 'rgba(80,65,50,.55)' : 'rgba(243,238,226,.25)'; ctx.lineWidth = Math.max(1, s * 0.005);
-            ctx.beginPath(); oct.forEach((q, k) => k ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q))); ctx.closePath(); ctx.stroke();
-            // stitching along the edge
-            const inset = oct.map(q => [q[0] * 0.88, 1.285 + (q[1] - 1.285) * 0.84]);
-            ctx.setLineDash([Math.max(1, s * 0.01), Math.max(1, s * 0.008)]);
-            ctx.strokeStyle = light ? 'rgba(80,65,50,.45)' : 'rgba(243,238,226,.35)';
-            ctx.beginPath(); inset.forEach((q, k) => k ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q))); ctx.closePath(); ctx.stroke();
-            ctx.setLineDash([]);
-        }
-        // neck + head
-        ctx.fillStyle = '#e2bf9c'; ctx.fillRect(X([-0.04, 0]), Y([0, 1.55]), s * 0.08, s * 0.12);
-        const hx = X([0.0, 0]), hy = Y([0, 1.63]), hr = s * 0.105;
-        const turn = p.head; // 0: facing the camera, 1: 物見 (face turned to the target, screen right)
-        const SKIN = '#e8c6a2', HAIR = '#1d1815', SHADE = '#c9a27e';
-        if (female) {
-            // short ponytail tied at the back of the head: hangs behind when facing front, shows at the back when turned (物見)
-            const tx = hx - hr * 0.78 * turn, ty = hy - hr * 0.2;
-            ctx.fillStyle = HAIR;
-            ctx.beginPath();
-            ctx.moveTo(tx - hr * 0.18, ty);
-            ctx.quadraticCurveTo(tx - hr * (0.25 + 0.55 * turn), ty + hr * 0.55, tx - hr * (0.12 + 0.45 * turn), ty + hr * 1.15);
-            ctx.quadraticCurveTo(tx - hr * (0.0 + 0.2 * turn), ty + hr * 0.75, tx + hr * 0.18, ty);
-            ctx.closePath(); ctx.fill();
-        }
-        ctx.fillStyle = SKIN; ctx.beginPath(); ctx.ellipse(hx, hy, hr * 0.86, hr, 0, 0, 7); ctx.fill();
-        // hair is clipped to the head's own outline so it can never drift off the head
-        ctx.save();
-        ctx.beginPath(); ctx.ellipse(hx, hy - hr * 0.04, hr * 0.93, hr * 1.07, 0, 0, 7); ctx.clip();
-        ctx.fillStyle = HAIR;
-        // crown and hairline
-        ctx.beginPath();
-        ctx.moveTo(hx - hr * 1.2, hy - hr * 1.3); ctx.lineTo(hx + hr * 1.2, hy - hr * 1.3);
-        ctx.lineTo(hx + hr * 1.2, hy - hr * (0.12 + turn * 0.18));
-        ctx.quadraticCurveTo(hx + hr * (0.1 + turn * 0.4), hy - hr * (0.62 - turn * 0.1), hx - hr * 1.2, hy - hr * (0.12 - turn * 0.5));
-        ctx.closePath(); ctx.fill();
-        // sides: thin sideburns when facing front, the back of the head when turned
-        const backEdge = hx + hr * lerp(-0.74, 0.12, turn);
-        ctx.beginPath();
-        ctx.moveTo(hx - hr * 1.2, hy - hr * 0.5); ctx.lineTo(backEdge, hy - hr * 0.5);
-        ctx.quadraticCurveTo(backEdge - hr * 0.08, hy + hr * 0.3, backEdge - hr * lerp(0.0, 0.25, turn), hy + hr * lerp(0.15, 0.62, turn));
-        ctx.lineTo(hx - hr * 1.2, hy + hr * 0.8); ctx.closePath(); ctx.fill();
-        if (turn < 1) { ctx.globalAlpha = 1 - turn; ctx.fillRect(hx + hr * 0.74, hy - hr * 0.5, hr * 0.3, hr * 0.62); ctx.globalAlpha = 1; }
-        ctx.restore();
-        if (female && turn > 0.3) { ctx.fillStyle = '#7d2b20'; ctx.globalAlpha = Math.min(1, (turn - 0.3) * 2); ctx.beginPath(); ctx.ellipse(hx - hr * 0.8 * turn, hy - hr * 0.2, hr * 0.1, hr * 0.15, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-        // features
-        ctx.fillStyle = '#2b211b';
-        if (turn < 0.5) {
-            ctx.globalAlpha = 1 - turn * 2;
-            ctx.beginPath(); ctx.ellipse(hx - hr * 0.32, hy + hr * 0.08, hr * 0.09, hr * 0.05, 0, 0, 7); ctx.fill();
-            ctx.beginPath(); ctx.ellipse(hx + hr * 0.32, hy + hr * 0.08, hr * 0.09, hr * 0.05, 0, 0, 7); ctx.fill();
-            ctx.fillStyle = SHADE; ctx.fillRect(hx - hr * 0.16, hy + hr * 0.52, hr * 0.32, Math.max(1, hr * 0.05));
-            ctx.globalAlpha = 1;
-        } else {
-            ctx.globalAlpha = (turn - 0.5) * 2;
-            ctx.beginPath(); ctx.ellipse(hx + hr * 0.52, hy + hr * 0.06, hr * 0.08, hr * 0.05, 0, 0, 7); ctx.fill();
-            ctx.fillStyle = SKIN; // nose
-            ctx.beginPath(); ctx.moveTo(hx + hr * 0.8, hy + hr * 0.0); ctx.lineTo(hx + hr * 0.97, hy + hr * 0.3); ctx.lineTo(hx + hr * 0.8, hy + hr * 0.36); ctx.fill();
-            ctx.fillStyle = SHADE; // ear
-            ctx.beginPath(); ctx.ellipse(hx + hr * 0.02, hy + hr * 0.12, hr * 0.13, hr * 0.2, 0, 0, 7); ctx.fill();
-            ctx.fillRect(hx + hr * 0.5, hy + hr * 0.58, hr * 0.22, Math.max(1, hr * 0.05));
-            ctx.globalAlpha = 1;
-        }
-
-        // right arm (behind bow) – sleeve + forearm + kake
-        const arm = (sh, el, ha, glove) => {
-            ctx.strokeStyle = dogi; ctx.lineWidth = s * 0.11;
-            ctx.beginPath(); ctx.moveTo(X(sh), Y(sh)); ctx.lineTo(X(el), Y(el)); ctx.stroke();
-            ctx.strokeStyle = '#e2bf9c'; ctx.lineWidth = s * 0.07;
-            ctx.beginPath(); ctx.moveTo(X(el), Y(el)); ctx.lineTo(X(ha), Y(ha)); ctx.stroke();
-            ctx.fillStyle = glove ? (kake || KAKE[0]) : '#e2bf9c';
-            ctx.beginPath(); ctx.arc(X(ha), Y(ha), s * (glove ? 0.055 : 0.045), 0, 7); ctx.fill();
-            if (glove) { ctx.strokeStyle = 'rgba(60,40,25,.55)'; ctx.lineWidth = Math.max(1, s * 0.006); ctx.stroke(); }
-        };
-        arm(Rs, p.Re, p.R, true);
-        // bow & arrow
-        drawBowTP(X, Y, s, p, fe);
-        arm(Ls, p.Le, p.L, false);
-    }
-
-    function drawBowTP(X, Y, s, p, fe) {
-        const G = p.L;
-        const u = [Math.sin(p.ang), Math.cos(p.ang)];
-        const n = [Math.cos(p.ang), -Math.sin(p.ang)]; // toward target
-        const side = p.flip ? -1 : 1;                  // after 弓返り the string is on the target side
-        const nockD = p.nock ? Math.hypot(p.R[0] - G[0], p.R[1] - G[1]) : 0.15;
-        const dr = clamp((nockD - 0.16) / 0.7, 0, 1);
-        const back = 0.15 + dr * 0.18;                 // tips pulled back toward the string side
-        const up = 1.46, lo = 0.75;                    // grip sits about one third from the bottom
-        const pt = (a, b) => [G[0] + u[0] * a - n[0] * b * side, G[1] + u[1] * a - n[1] * b * side];
-        const top = pt(up, back), bot = pt(-lo, back);
-        ctx.lineCap = 'round';
-        // string
-        ctx.strokeStyle = 'rgba(250,246,235,.95)'; ctx.lineWidth = Math.max(1, s * 0.006);
-        ctx.beginPath(); ctx.moveTo(X(top), Y(top));
-        if (p.nock) ctx.lineTo(X(p.R), Y(p.R));
-        ctx.lineTo(X(bot), Y(bot)); ctx.stroke();
-        // limb (bamboo, lacquer)
-        const c1 = pt(up * 0.35, -0.03), c2 = pt(up * 0.85, back * 0.55), c3 = pt(-lo * 0.4, -0.02), c4 = pt(-lo * 0.85, back * 0.55);
-        const g0 = pt(0, 0);
-        ctx.strokeStyle = '#4a2c18'; ctx.lineWidth = Math.max(3, s * 0.03);
-        ctx.beginPath(); ctx.moveTo(X(g0), Y(g0)); ctx.bezierCurveTo(X(c1), Y(c1), X(c2), Y(c2), X(top), Y(top)); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(X(g0), Y(g0)); ctx.bezierCurveTo(X(c3), Y(c3), X(c4), Y(c4), X(bot), Y(bot)); ctx.stroke();
-        // 握り革 (about 12 cm) and, directly above it, 矢摺籐 (about 9 cm of tightly wound rattan where the arrow rubs)
-        const g1 = pt(0.06, 0), g2 = pt(-0.06, 0), y1 = pt(0.15, 0);
-        ctx.strokeStyle = '#2f5597'; ctx.lineWidth = Math.max(4, s * 0.04);
-        ctx.beginPath(); ctx.moveTo(X(g1), Y(g1)); ctx.lineTo(X(g2), Y(g2)); ctx.stroke();
-        ctx.strokeStyle = '#2b2017'; ctx.lineWidth = Math.max(3.5, s * 0.034);
-        ctx.beginPath(); ctx.moveTo(X(g1), Y(g1)); ctx.lineTo(X(y1), Y(y1)); ctx.stroke();
-        ctx.strokeStyle = 'rgba(214,190,140,.55)'; ctx.lineWidth = 1;
-        for (let k = 0.07; k < 0.15; k += 0.012) { const a0 = pt(k, -0.016), a1 = pt(k + 0.004, 0.016); ctx.beginPath(); ctx.moveTo(X(a0), Y(a0)); ctx.lineTo(X(a1), Y(a1)); ctx.stroke(); }
-        // arrow
-        if (p.nock) {
-            const dx = G[0] - p.R[0], dy = G[1] - p.R[1], L = Math.hypot(dx, dy) || 1;
-            const AL = Math.max(0.98, L + 0.06);   // 矢束 + a few cm past the bow
-            const tip = [p.R[0] + dx / L * AL, p.R[1] + dy / L * AL];
-            ctx.strokeStyle = '#d9c59a'; ctx.lineWidth = Math.max(1.5, s * 0.012);
-            ctx.beginPath(); ctx.moveTo(X(p.R), Y(p.R)); ctx.lineTo(X(tip), Y(tip)); ctx.stroke();
-            // feathers
-            const fc = (fe || FEATHERS[0]).c;
-            const at = k => [p.R[0] + dx / L * k, p.R[1] + dy / L * k];
-            ctx.lineWidth = Math.max(3, s * 0.03); ctx.lineCap = 'butt';
-            ctx.strokeStyle = fc[0]; ctx.beginPath(); ctx.moveTo(X(at(0.04)), Y(at(0.04))); ctx.lineTo(X(at(0.105)), Y(at(0.105))); ctx.stroke();
-            ctx.strokeStyle = fc[1]; ctx.beginPath(); ctx.moveTo(X(at(0.105)), Y(at(0.105))); ctx.lineTo(X(at(0.17)), Y(at(0.17))); ctx.stroke();
-            ctx.lineCap = 'round';
-        }
-    }
-
     // ================= first-person scene (true scale) =================
     function fpAnchor() { return { Ax: Math.round(W * 0.5), Ay: Math.round(H * 0.47) }; }
     function makeProj(aimX, aimY) {
@@ -1645,74 +1286,45 @@
         ctx.beginPath(); p0 = pr(-50, 0, 45); ctx.moveTo(p0[0], p0[1]);
         for (let x = -50; x <= 50; x += 1) { const h = 4.6 + Math.sin(x * 0.9 + 2) * 0.5 + Math.sin(x * 0.31) * 0.8 + Math.sin(x * 2.7) * 0.25; const q = pr(x, h, 45); ctx.lineTo(q[0], q[1]); }
         p0 = pr(50, 0, 45); ctx.lineTo(p0[0], p0[1]); ctx.closePath(); ctx.fill();
-        // ground (grass beyond the range)
         ctx.fillStyle = '#6e8a4c'; ctx.fillRect(-W, hz, W * 3, H * 6);
-        // 矢道 mowing stripes, z from 1.5 to 26.8
+        // 矢道
         const zs = [1.5, 2.5, 3.6, 5, 6.6, 8.5, 10.7, 13.2, 16, 19.2, 22.8, 26.8];
         for (let i = 0; i < zs.length - 1; i++) quad(pr, [[-12, 0, zs[i]], [12, 0, zs[i]], [12, 0, zs[i + 1]], [-12, 0, zs[i + 1]]], i % 2 ? '#7d9a58' : '#86a361');
         // side fences
         quad(pr, [[-12, 0, 2], [-12, 0, 27.4], [-12, 2.0, 27.4], [-12, 2.0, 2]], '#8c7a62');
         quad(pr, [[12, 0, 2], [12, 0, 27.4], [12, 2.0, 27.4], [12, 2.0, 2]], '#7f6e58');
-        // 安土敷 sand strip
         quad(pr, [[-12, 0, 26.8], [12, 0, 26.8], [12, 0, 28.0], [-12, 0, 28.0]], '#d8c8a6');
-        // 的場 back wall
+        // 的場
         quad(pr, [[-12.2, 0, 30.2], [12.2, 0, 30.2], [12.2, 3.5, 30.2], [-12.2, 3.5, 30.2]], '#4e3a2b');
-        // 安土 slope
+        // 安土
         const a0 = pr(-11.6, 0, 27.9), a1 = pr(11.6, 0, 27.9), a2 = pr(11.6, 2.4, 29.9), a3 = pr(-11.6, 2.4, 29.9);
         const sg = ctx.createLinearGradient(0, a2[1], 0, a0[1]);
         sg.addColorStop(0, '#b29b75'); sg.addColorStop(1, '#cdb894');
         poly([a0, a1, a2, a3], sg);
-        // posts
         [-11.8, 0.9, 11.8].forEach(x => quad(pr, [[x - 0.09, 0, 27.3], [x + 0.09, 0, 27.3], [x + 0.09, 3.15, 27.3], [x - 0.09, 3.15, 27.3]], '#3a2b20'));
-        // roof underside + fascia
         quad(pr, [[-12.6, 3.15, 27.0], [12.6, 3.15, 27.0], [12.6, 3.5, 30.2], [-12.6, 3.5, 30.2]], '#2e2622');
         quad(pr, [[-12.6, 3.15, 27.0], [12.6, 3.15, 27.0], [12.6, 3.42, 27.0], [-12.6, 3.42, 27.0]], '#1c1715');
-        // targets (neighbours at 2 m spacing, the archer's own at x=0)
         const rpx = (F * MR / DIST);
         (C && C.stage === 'izume' ? C.archers.map(a => a.tx) : [0]).forEach(x => {
             const c = pr(x, MATO_Y, DIST);
             ctx.fillStyle = 'rgba(70,50,30,.25)'; ctx.beginPath(); ctx.ellipse(c[0] + rpx * 0.12, c[1] + rpx * 0.12, rpx * 1.05, rpx * 1.05, 0, 0, 7); ctx.fill();
             drawMatoFace(c[0], c[1], rpx, MTYPE);
         });
-        // stuck arrows
         S.stuck.forEach(a => {
             const c = pr(a.tx + a.x, MATO_Y + a.y, DIST);
             drawNock(c[0], c[1], F / DIST, a.ya, a.fe);
         });
     }
 
-    // arrow seen from behind (nock + three feathers). pxPerM = scale at the target
     function drawNock(x, y, pxPerM, ya, fe) {
-        const fc = (fe || FEATHERS[0]).c;
-        const r = Math.max(0.6, pxPerM * 0.0045);
-        if (r * ZOOM < 1.5) { ctx.fillStyle = '#2a1e16'; ctx.beginPath(); ctx.arc(x, y, Math.max(0.9, r * 1.6), 0, 7); ctx.fill(); return; }
-        const fl = pxPerM * 0.017, fw = pxPerM * 0.004;
-        const dir = ya % 2 === 0 ? 1 : -1; // 甲矢と乙矢は羽の向きが逆
-        ctx.save(); ctx.translate(x, y);
-        for (let k = 0; k < 3; k++) {
-            const a = -Math.PI / 2 + k * Math.PI * 2 / 3;
-            ctx.save(); ctx.rotate(a);
-            ctx.fillStyle = fc[0];   // seen from behind: the 筈側 part faces the viewer, the 板付側 shows at the edge
-            ctx.beginPath(); ctx.moveTo(r, -fw * 0.4);
-            ctx.quadraticCurveTo(r + fl * 0.5, -fw * 0.5 + dir * fw * 1.6, r + fl, dir * fw * 0.6);
-            ctx.lineTo(r + fl, dir * fw * 0.6 + fw * 0.4);
-            ctx.quadraticCurveTo(r + fl * 0.5, fw * 0.5 + dir * fw * 1.6, r, fw * 0.4);
-            ctx.closePath(); ctx.fill();
-            ctx.strokeStyle = fc[1] === fc[0] ? (fc[0] === FB ? 'rgba(200,190,170,.7)' : 'rgba(60,45,30,.6)') : fc[1]; ctx.lineWidth = Math.max(0.8, fw * (fc[1] === fc[0] ? 0.12 : 0.35)); ctx.stroke();
-            ctx.restore();
-        }
-        ctx.fillStyle = '#2a1e16'; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
-        ctx.fillStyle = '#c54a35'; ctx.beginPath(); ctx.arc(0, 0, r * 0.45, 0, 7); ctx.fill();
-        ctx.restore();
+        renderNock(ctx, ZOOM, x, y, pxPerM, ya, fe);
     }
 
-    // bow + left fist + arrow as seen by the archer. Inner (right) edge of the bow is at Ax.
     function drawFPBow(offY, alpha, drawAmt) {
         const { Ax, Ay } = fpAnchor();
-        const bw = F * 0.028 / 0.75;     // 2.8 cm wide bow at 75 cm
+        const bw = F * 0.028 / 0.75;
         const fistY = Ay + F * 0.045 + offY;
         ctx.save(); ctx.globalAlpha = alpha;
-        // bow limb: slight curve, tapered toward the top, rattan bindings (籐)
         const topY = -H * 0.2 + offY, botY = H * 1.3;  // the lower limb always reaches below the screen
         const curve = y => { const t = (y - fistY) / (H * 1.2); return -Math.abs(t) * t * bw * 0.0 - t * t * bw * 2.2; };
         ctx.beginPath();
@@ -1724,11 +1336,9 @@
         ctx.fillStyle = lg; ctx.fill();
         ctx.fillStyle = '#2a1a10';
         [-0.45, -0.32, 0.22, 0.36].forEach(k => { const y = fistY + k * H; ctx.fillRect(Ax + curve(y) - bw, y, bw, Math.max(2, F * 0.004)); });
-        // grip leather and left fist (手の内): the bow passes through the fist, thumb points at the target under the arrow
-        const cm = F * 0.01 / 0.75;                       // 1 cm on the bow at 75 cm from the eye
+        const cm = F * 0.01 / 0.75;
         const gripTop = fistY - cm * 1;
-        ctx.fillStyle = '#2f5597'; ctx.fillRect(Ax - bw, gripTop, bw, cm * 12);  // 握り革 (約12cm)
-        // 矢摺籐 (約9cm): tightly wound rattan directly above the grip, where the arrow rests and rubs
+        ctx.fillStyle = '#2f5597'; ctx.fillRect(Ax - bw, gripTop, bw, cm * 12);
         ctx.fillStyle = '#2b2017'; ctx.fillRect(Ax - bw, gripTop - cm * 9, bw, cm * 9);
         ctx.strokeStyle = 'rgba(214,190,140,.45)'; ctx.lineWidth = Math.max(1, cm * 0.12);
         for (let yy = gripTop - cm * 9 + cm * 0.3; yy < gripTop; yy += cm * 0.45) { ctx.beginPath(); ctx.moveTo(Ax - bw, yy); ctx.lineTo(Ax, yy + cm * 0.15); ctx.stroke(); }
@@ -1745,7 +1355,6 @@
         ctx.beginPath(); ctx.ellipse(Ax + bw * 0.2, fy + fh * 0.1, fw * 0.32, fh * 0.11, -0.12, 0, 7); ctx.fill();
         ctx.strokeStyle = 'rgba(90,55,35,.4)'; ctx.stroke();
         const thumbTop = fy + fh * 0.1 - fh * 0.11;
-        // arrow: rests on the thumb on the right of the bow (drawn last so it lies on top of the thumb), running back to the cheek
         if (drawAmt > 0) {
             const tipX = Ax + bw * 0.15, tipY = thumbTop - Math.max(1.5, F * 0.003);
             const nearX = lerp(Ax + bw * 3, W * 0.78, drawAmt), nearY = lerp(fistY + bw, H * 1.08, drawAmt);
@@ -1844,7 +1453,6 @@
     }
 
     function drawCloseupLabels(cx, cy, R) {
-        // ring scale + label of each arrow of this 立ち
         ctx.save();
         ctx.font = '700 13px ' + DFONT; ctx.textAlign = 'left';
         const mine = S.stuck.filter(a => a.tx === S.focusTx);
@@ -1858,16 +1466,13 @@
             ctx.fillRect(lx - 4, ly - 13, tw + 8, 18);
             ctx.fillStyle = '#f3eee2'; ctx.fillText(txt, lx, ly);
         });
-        // nothing is written below the mato; only the names beside the arrows
         ctx.restore();
     }
 
     // ================= main render =================
-    // 相手の会を、その人の目線で小さく見せる（見込みの小窓）。的が見やすいよう実寸より拡大している
     let miniCv = null;
     function drawMikomi() {
         const lv = S.lv; if (!lv || (lv.ph !== 'fp-hiki' && lv.ph !== 'fp-kai') || !C || !C.cur) return;
-        // 相手の目線の画面をこちらと同じ縮尺で裏に描き、的のまわりだけを切り出して拡大する
         if (!miniCv) miniCv = document.createElement('canvas');
         if (miniCv.width !== cv.width || miniCv.height !== cv.height) { miniCv.width = cv.width; miniCv.height = cv.height; }
         const m = miniCv.getContext('2d');
