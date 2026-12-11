@@ -103,6 +103,7 @@
         $('sKai').textContent = stats.kaichu;
     }
     function renderPrefs() {
+        $('practiceExitBtn').hidden = !!C || S.phase === 'intro' || S.phase === 'result';
         $('hassetsu').hidden = !!C || !prefs.hassetsu;
         $('hassetsuOn').setAttribute('aria-pressed', prefs.hassetsu);
         $('hassetsuOff').setAttribute('aria-pressed', !prefs.hassetsu);
@@ -169,12 +170,14 @@
         renderMarks();
     }
     function press() {
+        if (!$('exitPanel').hidden) return;
         audio();
         if (S.phase === 'closeup' && S.pt > 0.8) { go('tp-zanshin'); hideCallout(); return; }
         if (S.phase === 'ai-closeup' && S.pt > 0.8) { hideCallout(); C.turn++; nextTurn(); return; }
         if (S.phase === 'tp-ready') { S.hold = true; go('tp-uchi'); }
     }
     function releaseInput() {
+        if (!$('exitPanel').hidden) return;
         if (!S.hold) return; S.hold = false;
         if (S.phase === 'tp-uchi' || S.phase === 'tp-daisan') {
             S.poseFrom = pose; go('tp-back'); callout('やり直し', '大三までに離したので弓構えに戻ります', 'miss', 1300);
@@ -908,10 +911,12 @@
 
     // ================= input =================
     cv.addEventListener('pointerdown', e => {
+        if (!$('exitPanel').hidden) return;
         if (S.phase === 'tp-ready' || S.phase === 'tp-prep' || S.phase === 'tp-back') { cv.setPointerCapture(e.pointerId); S.ptr = { id: e.pointerId, x: e.clientX, y: e.clientY }; }
         press();
     });
     cv.addEventListener('pointermove', e => {
+        if (!$('exitPanel').hidden) return;
         if (!S.ptr || S.ptr.id !== e.pointerId) return;
         if (S.phase === 'fp-hiki' || S.phase === 'fp-kai') {
             S.aimX = clamp(S.aimX + (e.clientX - S.ptr.x) * 0.008, -1.5, 1.5);
@@ -923,6 +928,7 @@
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
     addEventListener('keydown', e => {
+        if (!$('exitPanel').hidden) return;
         if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && !document.querySelector('.overlay:not([hidden])')) { S.keys.space = true; press(); } }
         if (e.key.startsWith('Arrow')) { e.preventDefault(); S.keys[e.key] = true; }
     });
@@ -1009,6 +1015,37 @@
         save();
         renderPrefs();
     }));
+    $('practiceExitBtn').addEventListener('click', () => {
+        $('exitPanel').hidden = false;
+    });
+    $('exitCancel').addEventListener('click', () => {
+        $('exitPanel').hidden = true;
+
+        S.keys = {};
+        S.ptr = null;
+        if (S.hold) {
+            S.hold = false;
+            prepShot(S.shot === 0);
+        }
+    });
+    $('exitConfirm').addEventListener('click', () => {
+        discardPractice(playId);
+        S.hold = false;
+        S.keys = {};
+        S.ptr = null;
+        S.shot = 0;
+        S.results = [];
+        S.stuck = [];
+        playId = null;
+        hideCallout();
+        $('exitPanel').hidden = true;
+        go('intro');
+        setStep(-1);
+        renderStats();
+        renderMarks();
+        $('intro').hidden = false;
+        $('startBtn').focus();
+    });
     $('startBtn').addEventListener('click', () => {
         audio();
         if (prefs.mode === 'online') {
@@ -1051,6 +1088,8 @@
     // ================= update =================
     const FAST = new Set(['tp-prep', 'tp-uchi', 'tp-daisan', 'tp-back', 'ai-prep', 'ai-uchi', 'ai-daisan']); // 引分けからは通常の速さ
     function update(dt) {
+        if (!$('exitPanel').hidden) return;
+
         S.t += dt; S.pt += dt * (prefs.fast && FAST.has(S.phase) ? 3 : 1);
         S.fade = Math.max(0, S.fade - dt * 3.5);
         sendAim(dt);

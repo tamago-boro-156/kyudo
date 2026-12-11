@@ -869,3 +869,30 @@ a.btn {
         transition: none;
     }
 }
+
+#practiceExitBtn {
+    position: fixed;
+    top: 15px;
+    right: 15px;
+    z-index: 20;
+    padding: 8px 16px;
+    background: #2a1d14;
+    color: #f3eee2;
+    border: 1px solid #c9a45c;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+@media (max-width: 600px) {
+    #practiceExitBtn {
+        position: static;
+        width: 100%;
+        margin-top: 10px;
+        font-size: 12px;
+        padding: 6px 12px;
+    }
+}
+
+.stats-card {
+    display: none;
+}

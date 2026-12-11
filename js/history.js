@@ -42,6 +42,16 @@ const restoreStats = () => {
     ).length;
 };
 
+function discardPractice(currentPlayId) {
+    if (!currentPlayId) return;
+
+    shotHistory = shotHistory.filter(record =>
+        record.mode !== "practice" || record.playId !== currentPlayId
+    );
+    restoreStats();
+    save();
+}
+
 function renderHistory() {
     const rate = stats.total === 0 ? "0.0" : (stats.hits / stats.total * 100).toFixed(1);
     document.getElementById('historyStats').innerHTML = `

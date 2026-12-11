@@ -70,8 +70,11 @@
                 <div class="seg"><button id="speedSlow" type="button">丁寧</button><button id="speedFast"
                         type="button">早送り</button></div>
                 <div class="label">見込みの目安</div>
-                <div class="seg"><button id="guideOff" type="button">なし</button><button id="guideOn"
-                        type="button">表示</button></div>
+                <div class="seg">
+                    <button id="guideOff" type="button">なし</button>
+                    <button id="guideOn" type="button">表示</button>
+                </div>
+                <button id="practiceExitBtn" hidden>退出</button>
             </div>
             <div class="card stats-card">
                 <div class="label">通算</div>
@@ -288,6 +291,18 @@
             <button class="btn ghost" id="historyClose" type="button">閉じる</button></button>
         </div>>
     </div>
+
+    <div class="overlay" id="exitPanel" hidden>
+        <div class="panel">
+            <h2>稽古を終了しますか？</h2>
+            <p>退出すると、現在の立ちの記録は残りません。</p>
+            <div class="btnrow">
+                <button class="btn" id="exitConfirm" type="button">退出</button>
+                <button class="btn ghost" id="exitCancel" type="button">キャンセル</button>
+            </div>
+        </div>
+    </div>
+
     <script src="js/chart.js"></script>
     <script src="js/audio.js"></script>
     <script src="js/history.js"></script>
