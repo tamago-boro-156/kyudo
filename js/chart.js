@@ -39,7 +39,7 @@ function drawGrowthChart(canvas, dailyStats) {
 
     const points = [];
     for (let i = 0; i < dailyStats.length; i++) {
-        const x = dailyStats.length === 1 ? 210 : 40 + i / (dailyStats.length - 1) * 340;
+        const x = dailyStats.length === 1 ? 210 : 80 + i / (dailyStats.length - 1) * 260;
         const y = 160 - (dailyStats[i].rate / 100) * 140;
         points.push({
             x: x,
@@ -47,13 +47,18 @@ function drawGrowthChart(canvas, dailyStats) {
         })
     }
 
-    const interval = Math.ceil(points.length / 7);
+    const interval = Math.ceil(points.length / 4);
     for (let i = 0; i < points.length; i++) {
         if (i % interval !== 0) {
             continue;
         }
-        const date = dailyStats[i].date.slice(5).replace("-", "/");
-        ctx.fillText(date, points[i].x, 180);
+        const date = dailyStats[i].date.replaceAll("-", "/");
+        const labelWidth = ctx.measureText(date).width;
+        const labelX = Math.max(
+            labelWidth / 2,
+            Math.min(points[i].x, canvas.width - labelWidth / 2)
+        );
+        ctx.fillText(date, labelX, 180);
     }
 
     ctx.beginPath();

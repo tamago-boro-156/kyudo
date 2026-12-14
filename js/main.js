@@ -84,6 +84,8 @@
         $('scText').textContent = STEP_INFO[i][2];
     }
     function renderMarks() {
+        const chance = !C && isKaichuChance(S.results);
+        $('marksLabel').textContent = chance ? "皆中チャンス" : "立ち";
         const m = $('marks'); m.innerHTML = '';
         for (let i = 0; i < 4; i++) {
             const s = document.createElement('span'); s.className = 'm';
@@ -193,13 +195,23 @@
         else if (k < 2.6) A = 0.24 - (k - 0.8) / 1.8 * 0.19;
         else if (k < 5) A = 0.05;
         else A = 0.05 + (k - 5) * 0.08;
+        const kincho = getKinchoMultiplier(
+            !!C,
+            C ? C.round : 0,
+            S.results
+        );
+
+        A *= kincho;
         const p = S.ph;
         return {
             x: A * (Math.sin(t * 1.1 + p[0]) * 0.6 + Math.sin(t * 2.3 + p[1]) * 0.3 + Math.sin(t * 4.7 + p[2]) * 0.12),
             y: A * (Math.sin(t * 0.9 + p[3]) * 0.55 + Math.sin(t * 2.9 + p[4]) * 0.3 + Math.sin(t * 5.3 + p[5]) * 0.12)
         };
     }
-    function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) / 0.75; }
+
+    function gauss() {
+        return (Math.random() + Math.random() + Math.random() - 1.5) / 0.75;
+    }
 
     function loose(short) {
         tsurune();
@@ -422,7 +434,6 @@
         }
     }
 
-    // 射詰は各自の的、遠近競射（順位決定を含む）は全員が一つの的を射る
     function targetX(a) { return C && C.stage === 'izume' ? a.tx : 0; }
     function arrowLabel(a) { return C.stage === 'izume' ? C.round + '射目' : a.name; }
     function aiLoose(noSound) {
@@ -433,12 +444,19 @@
             S.aiShot = { hit: false, label: '引き不足', sub: a.name + '　会に入る前に離れ、矢は矢道に落ちました' };
             return;
         }
-        const x = a.remote ? a.shot.x : normal() * a.sigma, y = a.remote ? a.shot.y : normal() * a.sigma;
+        const kincho = getKinchoMultiplier(true, C.round, []);
+        const sigma = a.sigma * kincho;
+        const x = a.remote ? a.shot.x : normal() * sigma;
+        const y = a.remote ? a.shot.y : normal() * sigma;
         const r = Math.hypot(x, y), hit = a.remote ? !!a.shot.hit : r <= MR;
         a.rec[C.round - 1] = { hit, r, small: MR < MATO_R };
         S.stuck.push({ x, y, ya: C.round - 1, hit, tx: targetX(a), label: arrowLabel(a), fe: a.fe });
         const cm = r * 100;
-        S.aiShot = { hit, label: (hit ? '中り' : '外れ'), sub: a.name + '　' + (hit ? ringName(r) + '　中心から ' + cm.toFixed(1) + ' cm' : '的の縁から ' + (cm - MR * 100).toFixed(1) + ' cm（中心から ' + cm.toFixed(1) + ' cm）') };
+        S.aiShot = {
+            hit,
+            label: (hit ? '中り' : '外れ'),
+            sub: a.name + '　' + (hit ? ringName(r) + '　中心から ' + cm.toFixed(1) + ' cm' : '的の縁から ' + (cm - MR * 100).toFixed(1) + ' cm（中心から ' + cm.toFixed(1) + ' cm）')
+        };
     }
 
     function recText(a) {
@@ -472,7 +490,11 @@
             }
             const alive = C.archers.filter(a => a.alive);
             if (alive.length === 1) { finishMatch(); return; }
-            if (!C.online && C.archers.some(a => !a.ai && !a.alive)) { settleRestSilently(); finishMatch(); return; }
+            if (!C.online && C.archers.some(a => !a.ai && !a.alive)) {
+                settleRestSilently();
+                finishMatch();
+                return;
+            }
             if (C.round >= IZUME_MAX) {
                 C.stage = 'enkin'; C.pool = alive; C.enkinFrom = C.round + 1;
                 msg += knum(IZUME_MAX) + '射で決まらなかったため、残る' + alive.length + '人で遠近競射を行います。';
@@ -484,12 +506,10 @@
                 hits.forEach(a => { a.kettei = C.kLvl * 0.2 + a.rec[rd].r; });
                 const misses = sh.filter(a => !hits.includes(a));
                 if (misses.length > 1 && (C.online ? misses.some(a => !a.gone) : misses.some(a => !a.ai))) {
-                    // あなたを含む外れ同士は、その顔ぶれでもう一度（後から中てても、先に中てた人より下位）
                     C.kLvl++;
                     C.pool = misses;
                     msg = hits.map(a => a.name).join('・') + ' の順位が決まりました。外れた ' + misses.map(a => a.name).join('・') + ' で射直します。';
                 } else {
-                    // AI同士の外れは省略して順位をつける
                     shuffle(misses.slice()).forEach((a, i) => { a.kettei = C.kLvl * 0.2 + 0.19 + i * 0.001; a.ketteiSim = misses.length > 1; });
                     if (!C.online) C.tieResolved = true;
                     finishMatch(); return;
@@ -516,7 +536,6 @@
         openGate('roundPanel');
     }
 
-    // あなたが抜けたあとの射詰（AI同士）は見せずに結果だけ決める
     function settleRestSilently() {
         let guard = 0;
         while (C.archers.filter(a => a.alive).length > 1 && guard++ < 60) {
@@ -525,7 +544,19 @@
                 let hits = [];
                 while (!hits.length && guard++ < 60) {
                     C.round++;
-                    pool.forEach(a => { const r = Math.hypot(normal() * a.sigma, normal() * a.sigma); a.rec[C.round - 1] = { hit: r <= MR, r, small: MR < MATO_R }; });
+                    pool.forEach(a => {
+                        const kincho = getKinchoMultiplier(true, C.round, []);
+                        const sigma = a.sigma * kincho;
+                        const r = Math.hypot(
+                            normal() * sigma,
+                            normal() * sigma
+                        );
+                        a.rec[C.round - 1] = {
+                            hit: r <= MR,
+                            r,
+                            small: MR < MATO_R
+                        };
+                    });
                     hits = pool.filter(a => a.rec[C.round - 1].hit);
                 }
                 if (!C.enkinFrom) C.enkinFrom = C.round;
@@ -543,7 +574,6 @@
     }
 
     function finishMatch() {
-        // 射詰で同じ回に抜けた者どうしは遠近競射で順位を決める。AI同士は省略して結果だけ決める
         if (C.mode === 'izume' && !C.tieResolved) {
             const groups = {};
             C.archers.filter(a => !a.alive).forEach(a => (groups[a.outRound] = groups[a.outRound] || []).push(a));
@@ -568,7 +598,6 @@
             }
             C.tieResolved = true;
         }
-        // sort key: larger is better. 射詰 = the round an archer dropped out; 遠近 = closeness to the centre
         const key = a => {
             let k = 0;
             if (C.mode === 'izume') k = a.alive ? 1000 : a.outRound + (a.kettei == null ? 0 : isFinite(a.kettei) ? 0.9 - a.kettei * 0.1 : 0);
@@ -587,7 +616,6 @@
             '<tr class="' + (a.ai ? '' : 'me') + '"><td class="rank">' + knum(a.rank) + '</td><td class="mk">' + a.pos + '</td><td>' + a.name + '</td><td class="mk">' + (recText(a) || '—') + (a.ketteiSim ? ' <small>（順位決定は省略）</small>' : '') + '</td></tr>').join('');
         renderBoard();
         pose = P.taoshi; S.actor = null; go('match-wait'); setStep(-1);
-        // 競技は結果だけを文でシェア（的の画像はなし）
         $('matchX').href = 'https://x.com/intent/post?text=' + encodeURIComponent(shareInfo().text + '\n#弓道 #一射入魂') + '&url=' + encodeURIComponent(GAME_URL);
         $('againBtn').textContent = C.online ? '部屋に戻る' : 'もう一度';
         $('matchPanel').hidden = false; $('againBtn').focus();
@@ -612,14 +640,12 @@
     const cleanName = s => String(s || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 8) || '射手';
     const roomKey = s => String(s || '').trim().replace(/[.#$\[\]\/\s]/g, '').slice(0, 16);
     function loadScript(src) { return new Promise((res, rej) => { const e = document.createElement('script'); e.src = src; e.onload = res; e.onerror = rej; document.head.appendChild(e); }); }
-    // どの段階で失敗したかを画面に出す（設定の不備を見つけやすくする）
     const withStage = (stage, pr, ms) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout', message: ms / 1000 + '秒たっても応答がありません' }), ms))])
         .catch(e => { throw { stage, code: (e && e.code) || '', message: (e && e.message) || String(e) }; });
     async function fbInit() {
         if (OL.db) return;
         if (!window.firebase) await withStage('読み込み', (async () => { for (const m of ['app', 'auth', 'database']) await loadScript('https://www.gstatic.com/firebasejs/' + FB_VER + '/firebase-' + m + '-compat.js'); })(), 15000);
         if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
-        // ログイン状態を保存しない：開き直すたびに新しい射手として入る
         try { await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.NONE); } catch (e) { }
         const cred = await withStage('ログイン', firebase.auth().signInAnonymously(), 15000);
         OL.uid = cred.user.uid; OL.db = firebase.database();
@@ -637,14 +663,13 @@
             const ref = OL.db.ref('rooms/' + code);
             const v = (await withStage('データベース', ref.get(), 12000)).val() || {};
             const ps = {};
-            Object.entries(v.players || {}).forEach(([k, p]) => { if (fresh(p)) ps[k] = p; });   // 接続が切れて残っているだけの人は数えない
-            if (!Object.keys(ps).length) await ref.set(null);               // 生きている人がいない部屋は、まっさらにして使う
+            Object.entries(v.players || {}).forEach(([k, p]) => { if (fresh(p)) ps[k] = p; });
+            if (!Object.keys(ps).length) await ref.set(null);
             else if (Object.keys(ps).length >= MAX_ROOM + 3) { olNote('この部屋は満員です。別の合言葉にしてください。'); $('startBtn').disabled = false; return; }
             OL.ref = ref; OL.code = code; OL.codeRaw = raw; OL.name = name;
             OL.seenGid = Object.keys(ps).length && v.game ? v.game.id : null; OL.gid = null;
             const f = randFeather();
             OL.me = { name, look: { dogi: randDogi(), fe: FEATHERS.indexOf(f), kake: randKake(), gender: prefs.gender, muneate: randMuneate() } };
-            // 接続が切れたら在室から消える。つながり直したら入り直す
             OL.connRef = OL.db.ref('.info/connected');
             OL.joinedAt = olNow();
             OL.connCb = s => { if (s.val() && OL.ref) { OL.ref.child('players/' + OL.uid).onDisconnect().remove(); beat(); } };
@@ -875,9 +900,8 @@
             if (C && C.stage !== 'izume' && a.label && false) { g.font = '700 22px "Zen Kaku Gothic New", sans-serif'; g.textAlign = 'left'; const tw = g.measureText(a.label).width; g.fillStyle = 'rgba(42,29,20,.85)'; g.fillRect(x + 22, y - 40, tw + 14, 30); g.fillStyle = '#f3eee2'; g.fillText(a.label, x + 29, y - 25); }
         });
         g.restore();
-        // names beside the arrows (遠近競射)
+        //遠近競射
         if (C && C.stage !== 'izume') mine.forEach(a => { const x = cx + a.x * k, y = cy - a.y * k; if (x < 40 || x > 640 || y < 190 || y > 970) return; g.font = '700 22px "Zen Kaku Gothic New", sans-serif'; g.textAlign = 'left'; const tw = g.measureText(a.label).width; g.fillStyle = 'rgba(42,29,20,.85)'; g.fillRect(x + 22, y - 40, tw + 14, 30); g.fillStyle = '#f3eee2'; g.fillText(a.label, x + 29, y - 25); });
-        // the result
         const info = shareInfo();
         g.textAlign = 'left'; g.fillStyle = '#1b1612';
         g.font = '800 132px "Shippori Mincho", serif'; g.fillText(info.big, 720, 340);
@@ -1071,11 +1095,79 @@
     });
     $('nextBtn').addEventListener('click', startTachi);
 
+    function fillSelect(id, min, max) {
+        const select = $(id);
+        select.innerHTML = "";
+
+        for (let i = min; i <= max; i++) {
+            const option = document.createElement("option");
+            option.value = i;
+            option.textContent = i;
+            select.appendChild(option);
+        }
+    }
+
+
+    function updateHistoryDays(prefix) {
+        const year = Number($(prefix + "Year").value);
+        const month = Number($(prefix + "Month").value);
+        const oldDay = Number($(prefix + "Day").value);
+        const maxDay = new Date(year, month, 0).getDate();
+        fillSelect(prefix + "Day", 1, maxDay);
+        $(prefix + "Day").value = Math.min(oldDay, maxDay);
+    }
+
+    function setHistoryDate(prefix, date) {
+        $(prefix + "Year").value = date.getFullYear();
+        $(prefix + "Month").value = date.getMonth() + 1;
+        updateHistoryDays(prefix);
+        $(prefix + "Day").value = date.getDate();
+    }
+
+
+    function initHistoryDates() {
+        const today = new Date();
+        const year = today.getFullYear();
+
+        fillSelect("historyStartYear", 2020, year);
+        fillSelect("historyEndYear", 2020, year);
+
+        fillSelect("historyStartMonth", 1, 12);
+        fillSelect("historyEndMonth", 1, 12);
+
+        fillSelect("historyStartDay", 1, 31);
+        fillSelect("historyEndDay", 1, 31);
+
+        const start = new Date(today);
+        start.setDate(today.getDate() - 6);
+
+        setHistoryDate("historyStart", start);
+        setHistoryDate("historyEnd", today);
+    }
+
+    initHistoryDates();
+
+    for (const prefix of ["historyStart", "historyEnd"]) {
+        $(prefix + "Year").addEventListener("change", () => {
+            updateHistoryDays(prefix);
+        });
+        $(prefix + "Month").addEventListener("change", () => {
+            updateHistoryDays(prefix);
+        });
+    }
+
+
+    function refreshHistory() {
+        historyPage = 1;
+        renderHistory();
+        drawGrowthChart($('growthChart'), getDailyStats());
+        renderPracticeRecords();
+    }
+
     document.querySelectorAll('.historyBtn').forEach(b => {
         b.addEventListener('click', () => {
-            renderHistory();
             $('historyPanel').hidden = false;
-            drawGrowthChart($('growthChart'), getDailyStats());
+            refreshHistory();
         });
     });
 
@@ -1083,7 +1175,62 @@
         $('historyPanel').hidden = true;
     });
 
-    //function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    document.querySelectorAll('#historyPeriod button[data-period]').forEach(b => {
+        b.addEventListener('click', () => {
+            historyPeriod = b.dataset.period;
+
+            document.querySelectorAll('#historyPeriod button[data-period]').forEach(btn => {
+                btn.setAttribute(
+                    'aria-pressed',
+                    btn.dataset.period === historyPeriod
+                );
+            });
+
+            $('customPeriod').hidden = historyPeriod !== "custom";
+
+            if (historyPeriod !== "custom") {
+                refreshHistory();
+            }
+        });
+    });
+
+    function getHistoryDate(prefix) {
+        const year = $(prefix + "Year").value;
+        const month = $(prefix + "Month").value.padStart(2, "0");
+        const day = $(prefix + "Day").value.padStart(2, "0");
+        return year + "-" + month + "-" + day;
+    }
+
+
+    $('applyPeriod').addEventListener('click', () => {
+        const start = getHistoryDate("historyStart");
+        const end = getHistoryDate("historyEnd");
+
+        if (!start || !end) {
+            alert("開始日と終了日を入力してください");
+            return;
+        }
+
+        if (start > end) {
+            alert("終了日は開始日以降にしてください")
+            return;
+        }
+
+        historyStart = start;
+        historyEnd = end;
+
+        refreshHistory();
+    });
+
+    $('historyPrev').addEventListener('click', () => {
+        historyPage--;
+        renderPracticeRecords();
+    });
+
+    $('historyNext').addEventListener('click', () => {
+        historyPage++;
+        renderPracticeRecords();
+    });
 
     // ================= update =================
     const FAST = new Set(['tp-prep', 'tp-uchi', 'tp-daisan', 'tp-back', 'ai-prep', 'ai-uchi', 'ai-daisan']); // 引分けからは通常の速さ
@@ -1218,67 +1365,93 @@
 
     // ================= third-person scene =================
     function drawTP() {
-        const hy = H * 0.44;                    // floor/wall line
+        const hy = H * 0.44;
         const vx = W * 0.42;
-        // ceiling
         ctx.fillStyle = '#2a1d14'; ctx.fillRect(0, 0, W, H * 0.09);
-        // back wall (下座側) plaster
         const wallR = W * 0.72;
         ctx.fillStyle = '#e8e1d2'; ctx.fillRect(0, H * 0.09, wallR, hy - H * 0.09);
-        // 長押 beam and pillars
         ctx.fillStyle = '#6b4c33'; ctx.fillRect(0, H * 0.17, wallR, H * 0.022);
         ctx.fillStyle = '#5a3f2b';
         for (let x = W * 0.02; x < wallR - 10; x += Math.max(140, W * 0.22)) ctx.fillRect(x, H * 0.09, Math.max(10, W * 0.014), hy - H * 0.09);
-        // 名札掛
         const nx = W * 0.08, ny = H * 0.215, nw = Math.min(W * 0.34, 300), nh = H * 0.12;
         ctx.fillStyle = '#7b5a3c'; ctx.fillRect(nx - 6, ny - 6, nw + 12, nh + 12);
         ctx.fillStyle = '#d9c7a3';
         const cols = Math.floor(nw / 11);
         for (let r = 0; r < 3; r++) for (let c = 0; c < cols; c++) {
-            ctx.fillRect(nx + c * 11 + 1, ny + r * (nh / 3) + 2, 8, nh / 3 - 5);
+            ctx.fillRect(
+                nx + c * 11 + 1,
+                ny + r * (nh / 3) + 2,
+                8,
+                nh / 3 - 5
+            );
         }
         ctx.fillStyle = 'rgba(40,30,20,.55)';
-        for (let r = 0; r < 3; r++) for (let c = 0; c < cols; c++) { if ((c * 7 + r * 3) % 5 === 0) continue; ctx.fillRect(nx + c * 11 + 4, ny + r * (nh / 3) + 6, 2, nh / 3 - 14); }
-        // open side toward the 矢道 (archer's left = screen right)
+        for (let r = 0; r < 3; r++) for (let c = 0; c < cols; c++) {
+            if ((c * 7 + r * 3) % 5 === 0) continue;
+            ctx.fillRect(
+                nx + c * 11 + 4,
+                ny + r * (nh / 3) + 6,
+                2,
+                nh / 3 - 14
+            );
+        }
         const sky = ctx.createLinearGradient(0, H * 0.09, 0, hy);
         sky.addColorStop(0, '#b9cbd3'); sky.addColorStop(1, '#eef0e6');
         ctx.fillStyle = sky; ctx.fillRect(wallR, H * 0.09, W - wallR, hy - H * 0.09);
         ctx.fillStyle = '#7f9a5a'; ctx.fillRect(wallR, hy - H * 0.06, W - wallR, H * 0.06);
         ctx.fillStyle = '#4f5f45'; ctx.fillRect(wallR, hy - H * 0.11, W - wallR, H * 0.05);
         ctx.fillStyle = '#3b2a1e'; ctx.fillRect(wallR - 6, H * 0.09, Math.max(12, W * 0.016), hy - H * 0.09);
-        // floor (hinoki)
         const fl = ctx.createLinearGradient(0, hy, 0, H);
         fl.addColorStop(0, '#b8955f'); fl.addColorStop(1, '#d4b583');
-        // 射場の床は奥の壁の端から手前へ広がる。その外側は矢道の芝。線はすべて床の消失点に集まる
         const vpx = vx, vpy = hy - H * 0.35;
         const edgeX = y => vpx + (wallR - vpx) * (y - vpy) / (hy - vpy);
         const yAtW = vpy + (W - vpx) * (hy - vpy) / (wallR - vpx);
         const gr = ctx.createLinearGradient(0, hy, 0, H);
         gr.addColorStop(0, '#7a965a'); gr.addColorStop(1, '#8aa766');
         ctx.fillStyle = gr; ctx.fillRect(wallR, hy, W - wallR, H - hy);
-        const floorPoly = [[0, hy], [wallR, hy], yAtW < H ? [W, yAtW] : [edgeX(H), H], ...(yAtW < H ? [[W, H]] : []), [0, H]];
+        const floorPoly = [
+            [0, hy],
+            [wallR, hy],
+            yAtW < H ? [W, yAtW] : [edgeX(H), H],
+            ...(yAtW < H ? [[W, H]] : []),
+            [0, H]
+        ];
         ctx.save(); ctx.beginPath(); floorPoly.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
         ctx.fillStyle = fl; ctx.fill(); ctx.clip();
         ctx.strokeStyle = 'rgba(90,60,30,.22)'; ctx.lineWidth = 1;
-        for (let i = -30; i <= 30; i++) { const x0 = vpx + i * W * 0.03; ctx.beginPath(); ctx.moveTo(x0, hy); ctx.lineTo(vpx + (x0 - vpx) * (H - vpy) / (hy - vpy), H); ctx.stroke(); }
+        for (let i = -30; i <= 30; i++) {
+            const x0 = vpx + i * W * 0.03;
+            ctx.beginPath();
+            ctx.moveTo(x0, hy);
+            ctx.lineTo(vpx + (x0 - vpx) * (H - vpy) / (hy - vpy), H);
+            ctx.stroke();
+        }
         ctx.restore();
         ctx.fillStyle = '#7a5a3a'; ctx.fillRect(0, hy - 3, wallR, 5);
-        ctx.strokeStyle = '#5e432c'; ctx.lineWidth = Math.max(4, W * 0.006); // 床の縁
+        ctx.strokeStyle = '#5e432c'; ctx.lineWidth = Math.max(4, W * 0.006);
         ctx.beginPath(); ctx.moveTo(wallR, hy - 2); ctx.lineTo(edgeX(H * 1.2), H * 1.2); ctx.stroke();
 
-        // archer
-        // the archer's scale and position are fixed per screen size and mode, never per frame,
-        // so the figure keeps one size through every movement
         if (!TPL) {
             const narrow = W <= 700;
-            const topH = narrow ? 215 : 0;                          // fixed reserve for the 射法八節 panel
+            const topH = narrow ? 215 : 0;
             const hudH = document.querySelector('.hud').offsetHeight;
-            const sc = Math.min((H - hudH - topH) * 0.9 / 3.5, (H - hudH) * 0.72 / 3.4, W / 2.25);
-            TPL = { s: sc, ox: narrow ? W * 0.40 : Math.max(W * 0.52, 300 + sc * 0.9), oy: Math.min(H * 0.93, H - hudH + 8) };
+            const sc = Math.max(1, Math.min(
+                (H - hudH - topH) * 0.9 / 3.5,
+                (H - hudH) * 0.72 / 3.4,
+                W / 2.25
+            ));
+            TPL = {
+                s: sc,
+                ox: narrow ? W * 0.40 : Math.max(W * 0.52, 300 + sc * 0.9),
+                oy: Math.min(H * 0.93, H - hudH + 8)
+            };
         }
         const s = TPL.s, ox = TPL.ox, oy = TPL.oy;
         const look = S.actor || S.look || { hakama: '#1f2230' };
-        drawArcher(ctx, ox, oy, s, pose, look.hakama, look.dogi, look.fe, look.kake, look);
+        drawArcher(
+            ctx, ox, oy, s, pose,
+            look.hakama, look.dogi, look.fe, look.kake, look
+        );
 
         if (C && S.actor && S.actor.ai && (S.phase === 'online-wait' || S.phase === 'ol-live' || S.phase.startsWith('ai-'))) {
             const base = S.actor.name + ' さんが行射中', dots = '・・・'.slice(0, 1 + Math.floor(S.t * 2) % 3);

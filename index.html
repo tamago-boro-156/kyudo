@@ -56,7 +56,7 @@
                 <div class="board" id="board"></div>
             </div>
             <div class="card" id="marksCard">
-                <div class="label">この立ち</div>
+                <div class="label" id="marksLabel">立ち</div>
                 <div class="marks" id="marks"></div>
                 <div class="yaname"><span>甲矢</span><span>乙矢</span><span>甲矢</span><span>乙矢</span></div>
             </div>
@@ -280,6 +280,42 @@
             <h3>通算成績</h3>
             <div id="historyStats"></div>
 
+            <div id="historyPeriod">
+                <h3>表示期間</h3>
+                <div class="pseg">
+                    <button type="button" data-period="7" aria-pressed="true">
+                        7日間
+                    </button>
+                    <button type="button" data-period="30">
+                        30日間
+                    </button>
+                    <button type="button" data-period="all">
+                        全期間
+                    </button>
+                    <button type="button" data-period="custom">
+                        期間指定
+                    </button>
+                </div>
+
+                <div id="customPeriod" hidden>
+                    <div class="dateRow">
+                        <div>開始日</div>
+                        <select id="historyStartYear" aria-label="開始年"></select> 年
+                        <select id="historyStartMonth" aria-label="開始月"></select> 月
+                        <select id="historyStartDay" aria-label="開始日"></select> 日
+                    </div>
+                    <div class="dateRow">
+                        <div>終了日</div>
+                        <select id="historyEndYear" aria-label="終了年"></select> 年
+                        <select id="historyEndMonth" aria-label="終了月"></select> 月
+                        <select id="historyEndDay" aria-label="終了日"></select> 日
+                    </div>
+                    <button type="button" id="applyPeriod">
+                        適用
+                    </button>
+                </div>
+            </div>
+
             <h3>的中率推移</h3>
             <canvas id="growthChart" width="400" height="200"></canvas>
 
@@ -287,6 +323,12 @@
             <div id="historyShotRate"></div>
 
             <h3>過去の稽古記録</h3>
+            <div id="practiceRecords"></div>
+            <div id="historyPagination">
+                <button type="button" id="historyPrev">前へ</button>
+                <span id="historyPage">1 / 1</span>
+                <button type="button" id="historyNext">次へ</button>
+            </div>
 
             <button class="btn ghost" id="historyClose" type="button">閉じる</button></button>
         </div>>
@@ -309,6 +351,7 @@
     <script src="js/constants.js"></script>
     <script src="js/pose.js"></script>
     <script src="js/drawing.js"></script>
+    <script src="js/kincho.js"></script>
     <script src="js/main.js"></script>
 </body>
 
